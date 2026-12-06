@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { Pencil, X, Check, Trash2 } from "lucide-react";
+import { Bot, Pencil, X, Check, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Breadcrumbs, projectCrumbs } from "@/components/Breadcrumbs";
 import { Markdown } from "@/components/Markdown";
@@ -84,8 +84,12 @@ export default function TaskPage() {
   // Mirrors the API's EditTask: leads + contributors (+ admins), not on an
   // archived project. It said lead-or-contributor before while the API took
   // only leads, so contributors met a 403 behind every control on this page.
-  const canManage = canEditTasks(projectQ.data, meQ.data?.role);
-  const canDelete = projectQ.data?.your_role === "lead" || meQ.data?.role === "admin";
+  // An agent task (F19) is the agent's to change: the API answers 409 to every
+  // edit, so no control for one is offered. Comments stay open.
+  const agentTask = !!task.is_agent;
+  const canManage = !agentTask && canEditTasks(projectQ.data, meQ.data?.role);
+  const canDelete =
+    !agentTask && (projectQ.data?.your_role === "lead" || meQ.data?.role === "admin");
 
   return (
     <AppShell currentProjectKey={task.project_key}>
@@ -94,6 +98,9 @@ export default function TaskPage() {
           items={[
             { label: "sprintly", href: "/" },
             { label: task.project_key, href: `/projects/${task.project_key}` },
+            ...(agentTask
+              ? [{ label: "agent workstreams", href: `/projects/${task.project_key}/workstreams` }]
+              : []),
             ...(task.parent_key
               ? [{ label: task.parent_key, href: `/tasks/${task.parent_key}` }]
               : []),
@@ -155,9 +162,45 @@ export default function TaskPage() {
         )}
       </div>
 
+      {agentTask && (
+        <div
+          data-testid="agent-task-banner"
+          className="mono mb-6 flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-white/10 bg-ink-subtle px-3 py-2 text-xs text-chrome-dim"
+        >
+          <Bot size={13} className="shrink-0 text-accent" />
+          <span>
+            The agent owns this{task.external_ref ? <> — <span className="text-chrome">{task.external_ref}</span> in its roadmap</> : null}.
+            It&apos;s read-only here; leave a comment instead.
+          </span>
+          {task.agent_meta?.reopened && (
+            <span className="rounded border border-amber-500/40 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-amber-300">
+              reopened
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_280px]">
         <div className="min-w-0 space-y-8">
           <Header task={task} canEdit={canManage} />
+          {agentTask && (task.agent_meta?.notes || task.agent_meta?.verified || task.agent_meta?.model) && (
+            <dl data-testid="agent-task-meta" className="space-y-2 rounded border border-white/10 bg-ink-subtle p-3 text-sm">
+              {(
+                [
+                  ["notes", task.agent_meta?.notes],
+                  ["verified", task.agent_meta?.verified],
+                  ["model", task.agent_meta?.model],
+                ] as const
+              ).map(([label, value]) =>
+                value ? (
+                  <div key={label} className="flex gap-3">
+                    <dt className="mono w-16 shrink-0 pt-0.5 text-[10px] uppercase tracking-widest text-chrome-dim">{label}</dt>
+                    <dd className="min-w-0 whitespace-pre-wrap break-words text-chrome">{value}</dd>
+                  </div>
+                ) : null,
+              )}
+            </dl>
+          )}
           <Description task={task} canEdit={canManage} />
           {/* Files belong with the description they support — roadmaps,
               screenshots, specs — not at the bottom of the sidebar under the
@@ -178,7 +221,7 @@ export default function TaskPage() {
         <aside className="space-y-6">
           <Sidebar task={task} canEdit={canManage} />
           <FieldValuesPanel taskKey={task.key} canEdit={canManage} />
-          <TaskTimer taskKey={task.key} />
+          {!agentTask && <TaskTimer taskKey={task.key} />}
           <LinksPanel taskKey={task.key} canManage={canManage} />
           <GitLinksPanel taskKey={task.key} />
           <Watchers

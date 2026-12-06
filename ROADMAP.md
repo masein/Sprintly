@@ -743,6 +743,20 @@ criterion; unit tests for the state mapping and validation in
 criterion; unit tests for liveness, focus and the wording in
 `domain::agent_status`.
 
+**Acceptance criteria (E):**
+1. A project with no agent shows an empty state; a lead creates the key from
+   it, sees it once with the two `autoloop.env` lines, and can rotate or
+   revoke it later. Non-leads see no key control.
+2. After a sync the page shows — without a reload — whether the agent is live,
+   what the loop last said, open questions, progress, and the workstreams in
+   roadmap order; the open workstream is expanded into its four columns.
+3. Nothing on the page creates, edits or moves a task. An agent task's own
+   page says who owns it, offers no edit controls, and keeps comments.
+4. The team's board shows none of the agent's cards.
+
+**Test plan (E):** Playwright `apps/e2e/tests/agent-workstreams-smoke.spec.ts`;
+unit tests for the wording helpers in `apps/web/lib/agent.test.ts`.
+
 ---
 
 ## Changelog of this file
@@ -752,3 +766,4 @@ criterion; unit tests for liveness, focus and the wording in
 - _2026-12-06_ — F19: agent routes live at `/agent/*` under `/api/v1` (not `/agent/v1/*`); part B criteria added.
 - _2026-12-06_ — F19: part C criteria added.
 - _2026-12-06_ — F19: part D criteria added.
+- _2026-12-06_ — F19: part E criteria added.
