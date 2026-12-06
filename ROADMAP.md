@@ -650,7 +650,7 @@ disabled token 404s. e2e: public page renders without a session.
 > source of truth, Sprintly mirrors them. One agent per project.
 
 ### `[~]` F19 — Agent workstreams
-**PR:** A: _pending_ · **Depends on:** F6, F12 · **Size:** L (seven parts, one PR each)
+**PR:** A [#228](https://github.com/masein/Sprintly/pull/228) · B [#229](https://github.com/masein/Sprintly/pull/229) · C [#230](https://github.com/masein/Sprintly/pull/230) · D [#231](https://github.com/masein/Sprintly/pull/231) · E [#232](https://github.com/masein/Sprintly/pull/232) · F [#233](https://github.com/masein/Sprintly/pull/233) · G [AreGone/autoloop#6](https://github.com/AreGone/autoloop/pull/6) · **Depends on:** F6, F12 · **Size:** L (seven parts, one PR each)
 
 **Goal:** A second, read-only board in the project that mirrors the agent's
 milestones (workstreams) and tasks, a status chip on the human board that says
@@ -767,6 +767,9 @@ unit tests for the wording helpers in `apps/web/lib/agent.test.ts`.
 
 **Test plan (F):** Playwright `apps/e2e/tests/agent-chip-report-smoke.spec.ts`.
 
+**G** is built and tested in the autoloop repository: `sprintly.py` reads the
+loop's files and calls `/agent/*`; its suite runs against a fake Sprintly.
+
 ---
 
 ## Changelog of this file
@@ -778,3 +781,4 @@ unit tests for the wording helpers in `apps/web/lib/agent.test.ts`.
 - _2026-12-06_ — F19: part D criteria added.
 - _2026-12-06_ — F19: part E criteria added.
 - _2026-12-06_ — F19: part F criteria added.
+- _2026-12-06_ — F19: PR links for parts A–G.
