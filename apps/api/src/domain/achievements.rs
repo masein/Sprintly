@@ -81,6 +81,7 @@ async fn bug_slayer(pool: &PgPool) -> AppResult<Vec<AwardCandidate>> {
         FROM   tasks t
         WHERE  t.type = 'bug' AND t.status = 'done'
           AND  t.deleted_at IS NULL AND t.reporter_id IS NOT NULL
+          AND  NOT t.is_agent
         GROUP  BY t.reporter_id
         HAVING COUNT(*) >= 50
         "#,
@@ -107,7 +108,7 @@ async fn pr_wizard(pool: &PgPool) -> AppResult<Vec<AwardCandidate>> {
         SELECT t.assignee_id AS "user_id?: Uuid",
                COUNT(DISTINCT gl.provider || ':' || gl.external_ref)::bigint AS "n!: i64"
         FROM   git_links gl
-        JOIN   tasks t ON t.id = gl.task_id AND t.deleted_at IS NULL
+        JOIN   tasks t ON t.id = gl.task_id AND t.deleted_at IS NULL AND NOT t.is_agent
         WHERE  gl.kind = 'pull_request' AND gl.state = 'merged'
           AND  t.assignee_id IS NOT NULL
         GROUP  BY t.assignee_id

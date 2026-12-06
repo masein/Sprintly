@@ -671,7 +671,8 @@ whether the agent is live and what it is doing, and a three-section report
   work onto it: `409` with a sentence. Comments stay open.
 - **B — agent identity and key.** A non-login agent user per project; a
   project-scoped key (own prefix, shown once, rotate/revoke by leads) accepted
-  only on `/agent/*`.
+  only on `/agent/*` (`GET /agent/whoami` lets a setup check its key).
+  Managed at `GET|POST|DELETE /projects/:key/agent/key`.
 - **C — ingest.** `PUT /agent/sync` (idempotent snapshot: loop state,
   workstreams, tasks upserted by external ref; any number of workstreams may
   carry tasks, which is what backfilling finished milestones uses) and
@@ -697,9 +698,23 @@ whether the agent is live and what it is doing, and a three-section report
 **Test plan (A):** Integration `apps/api/tests/agent_board.rs`, one test per
 criterion, through the real router.
 
+**Acceptance criteria (B):**
+1. A lead with a session issues the key (shown once), rotates it (the old one
+   dies) and revokes it; the first issue creates the agent's user and board,
+   later ones create nothing.
+2. Contributors, outsiders and personal API tokens cannot manage the key.
+3. The key authenticates `/agent/*` only; every other route answers `401` to
+   it, and `/agent/*` answers `401` to anything else.
+4. The agent's user cannot sign in, cannot be made a member, and does not
+   appear in people search.
+
+**Test plan (B):** Integration `apps/api/tests/agents.rs`, one test per
+criterion; unit tests for key shape and name rules in `domain::agents`.
+
 ---
 
 ## Changelog of this file
 
 - _initial_ — roadmap created with M11–M17 (H1–H7, F1–F18).
 - _2026-12-06_ — M18 added: F19 agent workstreams (parts A–G); part A in progress.
+- _2026-12-06_ — F19: agent routes live at `/agent/*` under `/api/v1` (not `/agent/v1/*`); part B criteria added.

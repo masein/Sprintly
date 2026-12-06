@@ -74,6 +74,20 @@ users ──┬─< sessions ──< refresh_tokens
   not by a trigger: project-wide maintenance (key rename, project delete and
   restore) legitimately rewrites every task row.
 
+### The project's agent (F19-B)
+
+- **`users.kind`** ∈ {`human`, `agent`}. An agent acts as a user row so the
+  activity feed, comments and avatars need nothing new; queries that mean
+  "people" (login, password reset, people search, the admin list, payroll,
+  mention resolution, adding a member) say `kind = 'human'`.
+- **`project_agents`** — PK `project_id`: one agent per project. Holds the
+  agent's `user_id`, its display `name`, the key (`key_hash` = sha256 of the
+  raw key bytes, `NULL` once revoked, plus who issued it and when it was last
+  used) and what the agent last reported: `last_heartbeat_at`, `last_sync_at`,
+  `loop_status`, `milestone`, `stage`, `detail`, `branch`, `pr_url`,
+  `questions`. Liveness is not a column — it is the heartbeat's age at read
+  time.
+
 - `users.email` is `citext` with `users_email_active_idx` (unique where
   `deleted_at IS NULL`) — soft-deleted accounts free their email.
 - `users.handle` mirrors that pattern for @mentions.

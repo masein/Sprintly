@@ -690,7 +690,8 @@ async fn add_member(
 
     // Confirm the target user exists & isn't soft-deleted.
     let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL)",
+        // People only: the project's agent is not a member of anything.
+        "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL AND kind = 'human')",
     )
     .bind(req.user_id)
     .fetch_one(&state.db)

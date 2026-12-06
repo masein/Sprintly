@@ -264,7 +264,7 @@ async fn login(
                must_change_password AS "must_change_password!: bool",
                totp_enrolled_at     AS "totp_enrolled_at?: chrono::DateTime<chrono::Utc>"
         FROM   users
-        WHERE  email = $1 AND deleted_at IS NULL
+        WHERE  email = $1 AND deleted_at IS NULL AND kind = 'human'
         "#,
         req.email
     )
@@ -460,11 +460,12 @@ async fn password_reset_request(
     // We always respond 200 with a generic body — never reveal whether the
     // email exists. In v1 the actual token URL is rendered in the admin UI;
     // email delivery is out of scope.
-    let user_id: Option<Uuid> =
-        sqlx::query_scalar(r#"SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL"#)
-            .bind(&req.email)
-            .fetch_optional(&state.db)
-            .await?;
+    let user_id: Option<Uuid> = sqlx::query_scalar(
+        r#"SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL AND kind = 'human'"#,
+    )
+    .bind(&req.email)
+    .fetch_optional(&state.db)
+    .await?;
 
     let mut payload = serde_json::json!({
         "message": "If that account exists, a reset link has been generated."
