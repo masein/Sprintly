@@ -17,6 +17,7 @@ import {
 import type { Sprint } from "@/lib/sprints";
 import type { Chip } from "./BoardFilters";
 import type { ApiError } from "@/lib/api";
+import { AgentChip } from "./AgentChip";
 
 const GROUP_BYS: GroupBy[] = ["none", "assignee", "label", "priority", "sprint"];
 
@@ -203,6 +204,9 @@ export function BoardViewBar({
       )}
 
       {error && <span className="mono text-[11px] text-red-300">{error}</span>}
+
+      {/* The project's agent, if it has one (F19). Renders nothing otherwise. */}
+      <AgentChip projectKey={projectKey} className="ml-auto" />
     </div>
   );
 }

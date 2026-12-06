@@ -757,6 +757,16 @@ criterion; unit tests for liveness, focus and the wording in
 **Test plan (E):** Playwright `apps/e2e/tests/agent-workstreams-smoke.spec.ts`;
 unit tests for the wording helpers in `apps/web/lib/agent.test.ts`.
 
+**Acceptance criteria (F):**
+1. The team's board shows no agent chip while the project has no agent key.
+2. With a key, the chip sits at the right of the board's view bar and says
+   live / stale / not seen yet in words, plus the loop's status; a blocked
+   loop is marked and counts its questions.
+3. The chip opens a panel that generates the report on request, shows its
+   three sections, copies it as markdown, and links to the workstreams page.
+
+**Test plan (F):** Playwright `apps/e2e/tests/agent-chip-report-smoke.spec.ts`.
+
 ---
 
 ## Changelog of this file
@@ -767,3 +777,4 @@ unit tests for the wording helpers in `apps/web/lib/agent.test.ts`.
 - _2026-12-06_ — F19: part C criteria added.
 - _2026-12-06_ — F19: part D criteria added.
 - _2026-12-06_ — F19: part E criteria added.
+- _2026-12-06_ — F19: part F criteria added.
