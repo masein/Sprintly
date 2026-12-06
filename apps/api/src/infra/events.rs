@@ -64,6 +64,10 @@ pub enum Event {
     /// to the affected user (who, on removal, no longer passes the project
     /// filter but still needs to hear about it).
     MemberChanged { project_id: Uuid, user_id: Uuid },
+    /// The project's agent reported something new about itself: a sync
+    /// landed, the loop changed state, or it came back after going quiet.
+    /// Carries no detail — the client refetches the status.
+    AgentStatus { project_id: Uuid },
 }
 
 impl Event {
@@ -78,7 +82,8 @@ impl Event {
             | Self::TaskDeleted { project_id, .. }
             | Self::CommentCreated { project_id, .. }
             | Self::PresenceUpdate { project_id, .. }
-            | Self::MemberChanged { project_id, .. } => Some(*project_id),
+            | Self::MemberChanged { project_id, .. }
+            | Self::AgentStatus { project_id } => Some(*project_id),
             Self::NotificationCreated { .. } => None,
         }
     }

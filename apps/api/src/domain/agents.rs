@@ -37,6 +37,16 @@ pub const COLUMNS: [(&str, &str); 4] = [
     ("Done", "done"),
 ];
 
+/// Seconds without a heartbeat before the agent is shown as stale rather than
+/// live. A loop beats once a minute, so the default forgives four misses.
+pub fn stale_after_s() -> i64 {
+    std::env::var("SPRINTLY_AGENT_STALE_AFTER_S")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .filter(|v| *v > 0)
+        .unwrap_or(300)
+}
+
 /// What a lead sees about the agent's credential — never the hash, never the
 /// key.
 #[derive(Debug, Serialize, FromRow)]
