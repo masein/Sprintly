@@ -728,6 +728,21 @@ criterion; unit tests for key shape and name rules in `domain::agents`.
 criterion; unit tests for the state mapping and validation in
 `domain::agent_sync`.
 
+**Acceptance criteria (D):**
+1. Before a key exists the status says so (`configured: false`); with a key
+   and no report yet, liveness is `never`.
+2. After a sync the agent is `live`, with the loop's own status, the
+   workstreams in roadmap order and task counts per state; with no heartbeat
+   for longer than the threshold it is `stale` while the loop's status stays
+   what it last said; a heartbeat makes it `live` again.
+3. The report has three paragraphs — completed, in progress, remaining — is
+   about the open workstream, and reads the same each time for the same board.
+4. Any project member can read both; outsiders and the agent's key cannot.
+
+**Test plan (D):** Integration `apps/api/tests/agent_status.rs`, one test per
+criterion; unit tests for liveness, focus and the wording in
+`domain::agent_status`.
+
 ---
 
 ## Changelog of this file
@@ -736,3 +751,4 @@ criterion; unit tests for the state mapping and validation in
 - _2026-12-06_ — M18 added: F19 agent workstreams (parts A–G); part A in progress.
 - _2026-12-06_ — F19: agent routes live at `/agent/*` under `/api/v1` (not `/agent/v1/*`); part B criteria added.
 - _2026-12-06_ — F19: part C criteria added.
+- _2026-12-06_ — F19: part D criteria added.
