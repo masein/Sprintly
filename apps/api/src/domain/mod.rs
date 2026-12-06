@@ -2,6 +2,7 @@
 //! Auth, permissions, vault crypto, estimation math, payroll math live here.
 
 pub mod achievements;
+pub mod agent_board;
 pub mod api_tokens;
 pub mod backups;
 pub mod board_views;

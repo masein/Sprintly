@@ -65,7 +65,7 @@ fn is_unique_violation(err: &sqlx::Error) -> bool {
 pub async fn epics_list(db: &PgPool, project_id: Uuid) -> AppResult<Vec<Epic>> {
     let rows = sqlx::query_as(&format!(
         r#"SELECT {EPIC_COLS}, {PROGRESS}
-           FROM epics e WHERE e.project_id = $1
+           FROM epics e WHERE e.project_id = $1 AND NOT e.is_agent
            ORDER BY e.start_date NULLS LAST, lower(e.name)"#
     ))
     .bind(project_id)

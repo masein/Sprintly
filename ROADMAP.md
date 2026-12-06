@@ -643,6 +643,63 @@ disabled token 404s. e2e: public page renders without a session.
 
 ---
 
+# M18 — Agents
+
+> An autonomous agent (autoloop) reports its roadmap into the project it works
+> on; people supervise from Sprintly. One way: the agent's own files stay the
+> source of truth, Sprintly mirrors them. One agent per project.
+
+### `[~]` F19 — Agent workstreams
+**PR:** A: _pending_ · **Depends on:** F6, F12 · **Size:** L (seven parts, one PR each)
+
+**Goal:** A second, read-only board in the project that mirrors the agent's
+milestones (workstreams) and tasks, a status chip on the human board that says
+whether the agent is live and what it is doing, and a three-section report
+(completed · in progress · remaining) generated from that board.
+
+**Design:**
+- **A — agent board foundation.** `boards.kind` (`human` | `agent`, one agent
+  board per project, never the default). `tasks.is_agent` denormalised from it
+  by a trigger; `tasks.agent_meta`; agent tasks cannot enter a sprint (CHECK).
+  `epics.is_agent` + `epics.external_ref` (`M14`); the agent's task id
+  (`M14.T3`) reuses `tasks.external_ref`. Agent tasks keep ordinary `KEY-N`
+  keys so git linking and `/tasks/:key` work unchanged. Human views that scan a
+  whole project skip agent tasks (board, backlog, dashboard, metrics, project
+  report, export, timeline epics); search and the query language keep them.
+  People cannot edit, move, delete, schedule, link, re-parent or log time on
+  agent tasks, nor reshape the agent board or its epics, nor move their own
+  work onto it: `409` with a sentence. Comments stay open.
+- **B — agent identity and key.** A non-login agent user per project; a
+  project-scoped key (own prefix, shown once, rotate/revoke by leads) accepted
+  only on `/agent/*`.
+- **C — ingest.** `PUT /agent/sync` (idempotent snapshot: loop state,
+  workstreams, tasks upserted by external ref; any number of workstreams may
+  carry tasks, which is what backfilling finished milestones uses) and
+  `POST /agent/heartbeat`.
+- **D — status and report.** `GET /projects/:key/agent` (live | stale from the
+  heartbeat age, plus the loop's own status) and
+  `GET /projects/:key/agent/report` (deterministic text, no model).
+- **E — workstreams page.** `/projects/:key/workstreams`: status strip,
+  collapsible workstream rows, the board read-only; empty state and key dialog.
+- **F — chip and report panel** on the human board; hidden only when no key
+  exists.
+- **G — autoloop reporter** (in the autoloop repository): `sprintly.py` with
+  `sync`, `heartbeat`, `stopped` and `backfill` (archived milestones).
+
+**Acceptance criteria (A):**
+1. A task on the agent board is flagged by the database, and the database
+   refuses to put it in a sprint; a project has at most one agent board.
+2. Board, backlog, timeline epics, dashboard and metrics do not show agent
+   tasks; `GET /projects/:key/tasks?board=agent` does.
+3. Every human write on an agent task, its board, columns or epics answers
+   `409`; so does moving human work onto the agent board. Comments succeed.
+
+**Test plan (A):** Integration `apps/api/tests/agent_board.rs`, one test per
+criterion, through the real router.
+
+---
+
 ## Changelog of this file
 
 - _initial_ — roadmap created with M11–M17 (H1–H7, F1–F18).
+- _2026-12-06_ — M18 added: F19 agent workstreams (parts A–G); part A in progress.

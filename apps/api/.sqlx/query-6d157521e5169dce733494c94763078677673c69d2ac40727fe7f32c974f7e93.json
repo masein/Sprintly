@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id           AS \"id!: Uuid\",\n                  t.key          AS \"key!: String\",\n                  t.title        AS \"title!: String\",\n                  t.description  AS \"description!: String\",\n                  t.status       AS \"status!: String\",\n                  t.type         AS \"task_type!: String\",\n                  t.priority     AS \"priority!: String\",\n                  bc.name        AS \"column!: String\",\n                  t.labels       AS \"labels!: Vec<String>\",\n                  t.created_at   AS \"created_at!: DateTime<Utc>\"\n             FROM tasks t\n             JOIN board_columns bc ON bc.id = t.column_id\n            WHERE t.project_id = $1 AND t.deleted_at IS NULL\n            ORDER BY t.key",
+  "query": "SELECT t.id           AS \"id!: Uuid\",\n                  t.key          AS \"key!: String\",\n                  t.title        AS \"title!: String\",\n                  t.description  AS \"description!: String\",\n                  t.status       AS \"status!: String\",\n                  t.type         AS \"task_type!: String\",\n                  t.priority     AS \"priority!: String\",\n                  bc.name        AS \"column!: String\",\n                  t.labels       AS \"labels!: Vec<String>\",\n                  t.created_at   AS \"created_at!: DateTime<Utc>\"\n             FROM tasks t\n             JOIN board_columns bc ON bc.id = t.column_id\n            WHERE t.project_id = $1 AND t.deleted_at IS NULL AND NOT t.is_agent\n            ORDER BY t.key",
   "describe": {
     "columns": [
       {
@@ -72,5 +72,5 @@
       false
     ]
   },
-  "hash": "f6b6e5487e7c13b8e3ca43dca64aa7e08d6db6d37e19926415b34bd3ba22e719"
+  "hash": "6d157521e5169dce733494c94763078677673c69d2ac40727fe7f32c974f7e93"
 }

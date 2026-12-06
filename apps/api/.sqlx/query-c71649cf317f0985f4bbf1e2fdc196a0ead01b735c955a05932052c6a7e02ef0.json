@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n          COUNT(*) FILTER (WHERE status = 'todo')        AS \"todo!: i64\",\n          COUNT(*) FILTER (WHERE status = 'in_progress') AS \"in_progress!: i64\",\n          COUNT(*) FILTER (WHERE status = 'review')      AS \"review!: i64\",\n          COUNT(*) FILTER (WHERE status = 'done')        AS \"done!: i64\"\n        FROM tasks\n        WHERE project_id = $1 AND deleted_at IS NULL\n        ",
+  "query": "\n        SELECT\n          COUNT(*) FILTER (WHERE status = 'todo')        AS \"todo!: i64\",\n          COUNT(*) FILTER (WHERE status = 'in_progress') AS \"in_progress!: i64\",\n          COUNT(*) FILTER (WHERE status = 'review')      AS \"review!: i64\",\n          COUNT(*) FILTER (WHERE status = 'done')        AS \"done!: i64\"\n        FROM tasks\n        WHERE project_id = $1 AND deleted_at IS NULL AND NOT is_agent\n        ",
   "describe": {
     "columns": [
       {
@@ -36,5 +36,5 @@
       null
     ]
   },
-  "hash": "4653422d205c4143f722ebdcd563dd1b02b74915bcf2d5b865e1644e4e7a6f95"
+  "hash": "c71649cf317f0985f4bbf1e2fdc196a0ead01b735c955a05932052c6a7e02ef0"
 }

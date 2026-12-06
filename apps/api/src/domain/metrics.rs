@@ -58,7 +58,7 @@ pub async fn compute(db: &PgPool, project_id: Uuid, weeks: i64) -> AppResult<Met
                COALESCE(percentile_cont(0.9) WITHIN GROUP (
                    ORDER BY EXTRACT(EPOCH FROM (completed_at - created_at)) / 3600.0), 0)::float8 AS p90_hours
         FROM   tasks
-        WHERE  project_id = $1 AND deleted_at IS NULL
+        WHERE  project_id = $1 AND deleted_at IS NULL AND NOT is_agent
           AND  completed_at IS NOT NULL AND completed_at >= $2
         "#,
     )
@@ -78,7 +78,7 @@ pub async fn compute(db: &PgPool, project_id: Uuid, weeks: i64) -> AppResult<Met
                COALESCE(percentile_cont(0.9) WITHIN GROUP (
                    ORDER BY EXTRACT(EPOCH FROM (completed_at - started_at)) / 3600.0), 0)::float8 AS p90_hours
         FROM   tasks
-        WHERE  project_id = $1 AND deleted_at IS NULL
+        WHERE  project_id = $1 AND deleted_at IS NULL AND NOT is_agent
           AND  completed_at IS NOT NULL AND started_at IS NOT NULL
           AND  completed_at >= $2
         "#,
@@ -98,7 +98,7 @@ pub async fn compute(db: &PgPool, project_id: Uuid, weeks: i64) -> AppResult<Met
         LEFT JOIN (
             SELECT date_trunc('week', completed_at) AS wk, count(*) AS cnt
             FROM   tasks
-            WHERE  project_id = $1 AND deleted_at IS NULL
+            WHERE  project_id = $1 AND deleted_at IS NULL AND NOT is_agent
               AND  completed_at IS NOT NULL AND completed_at >= $2
             GROUP  BY 1
         ) t ON t.wk = gs
@@ -113,7 +113,7 @@ pub async fn compute(db: &PgPool, project_id: Uuid, weeks: i64) -> AppResult<Met
     let wip_rows: Vec<(String, i64)> = sqlx::query_as(
         r#"SELECT status, count(*)::int8
            FROM tasks
-           WHERE project_id = $1 AND deleted_at IS NULL
+           WHERE project_id = $1 AND deleted_at IS NULL AND NOT is_agent
              AND status IN ('todo', 'in_progress', 'review')
            GROUP BY status"#,
     )

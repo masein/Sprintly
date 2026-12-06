@@ -55,6 +55,25 @@ users ──┬─< sessions ──< refresh_tokens
   schema close to where the first jobs will live (achievement awarding,
   search reindex if we ever need it).
 
+### Agent board (F19-A)
+
+- **`boards.kind`** ∈ {`human`, `agent`}. At most one agent board per project
+  (partial unique index) and it is never the default board (`CHECK`).
+- **`tasks.is_agent`** is denormalised from the task's board by the
+  `tasks_set_is_agent` trigger (insert, or update of `board_id`). Nothing sets
+  it by hand. It exists because nearly every aggregate scans tasks by project:
+  a human view adds `AND NOT is_agent` instead of joining `boards`.
+- **Agent tasks never enter a sprint** — `CHECK (NOT is_agent OR sprint_id IS
+  NULL)` — so sprint, burndown and velocity queries need no filter.
+- **`tasks.external_ref`** (from the Jira import) carries the agent's own task
+  id (`M14.T3`); the ingest upserts on it. **`tasks.agent_meta`** (JSONB) holds
+  what the agent knows and Sprintly has no column for.
+- **`epics.is_agent` + `epics.external_ref`** (`M14`, unique per project): a
+  workstream is an epic the agent owns. The timeline lists human epics only.
+- Read-only for people is enforced in the handlers (`domain::agent_board`),
+  not by a trigger: project-wide maintenance (key rename, project delete and
+  restore) legitimately rewrites every task row.
+
 - `users.email` is `citext` with `users_email_active_idx` (unique where
   `deleted_at IS NULL`) — soft-deleted accounts free their email.
 - `users.handle` mirrors that pattern for @mentions.
