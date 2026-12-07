@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { applyOptimisticMove, type Task } from "./tasks";
+import { describe, expect, it, vi } from "vitest";
+import { api } from "./api";
+import { applyOptimisticMove, listAgentTasks, type Task } from "./tasks";
+
+vi.mock("./api", () => ({ api: vi.fn() }));
 
 // Minimal Task shaped for the move logic — only id/key/column_id/order matter.
 function t(id: string, column_id: string, order_in_column: number): Task {
@@ -56,5 +59,14 @@ describe("applyOptimisticMove", () => {
     const c = moved.find((x) => x.id === "c")!;
     // between a(1024) and b(2048).
     expect(c.order_in_column).toBe(1536);
+  });
+});
+
+describe("listAgentTasks", () => {
+  it("asks for the agent board's cards and unwraps the page", async () => {
+    vi.mocked(api).mockResolvedValueOnce({ items: [t("a", "todo", 1024)] });
+    const items = await listAgentTasks("A/B");
+    expect(items.map((x) => x.id)).toEqual(["a"]);
+    expect(api).toHaveBeenCalledWith("/projects/A%2FB/tasks?board=agent");
   });
 });

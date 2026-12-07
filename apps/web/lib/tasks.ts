@@ -32,6 +32,16 @@ export type Task = {
   completed_at: string | null;
   /** Live subtasks under this task; drives the badge on every list. */
   subtask_count: number;
+  /** On the agent board (F19): written by the agent, read-only for people. */
+  is_agent?: boolean;
+  /** The agent's own id for the task, e.g. `M14.T3`. */
+  external_ref?: string | null;
+  agent_meta?: {
+    reopened?: boolean;
+    notes?: string;
+    model?: string;
+    verified?: string;
+  } | null;
 };
 
 // `sprint` scopes the board: "all" (or undefined) for the whole project,
@@ -45,6 +55,12 @@ export const listTasks = (projectKey: string, filter?: string, sprint?: string) 
     `/projects/${encodeURIComponent(projectKey)}/tasks${suffix}`,
   ).then((r) => r.items);
 };
+
+/** The agent board's cards. A different surface from the team's board. */
+export const listAgentTasks = (projectKey: string) =>
+  api<{ items: Task[] }>(
+    `/projects/${encodeURIComponent(projectKey)}/tasks?board=agent`,
+  ).then((r) => r.items);
 
 export const getTask = (taskKey: string) =>
   api<Task>(`/tasks/${encodeURIComponent(taskKey)}`);

@@ -18,7 +18,8 @@ export type ServerEvent =
   | { event: "comment_created"; data: { project_id: string; task_id: string; comment_id: string } }
   | { event: "presence_update"; data: { project_id: string; task_id: string | null; user_id: string; active: boolean } }
   | { event: "notification_created"; data: { user_id: string; notification_id: string } }
-  | { event: "member_changed"; data: { project_id: string; user_id: string } };
+  | { event: "member_changed"; data: { project_id: string; user_id: string } }
+  | { event: "agent_status"; data: { project_id: string } };
 
 type Listener = (e: ServerEvent) => void;
 
@@ -134,8 +135,8 @@ function scheduleReconnect(qc: QueryClient) {
 }
 
 // Map server events to query-cache invalidations. The actual UI re-fetches
-// only what's relevant; everything else just no-ops.
-function routeToQueryCache(e: ServerEvent, qc: QueryClient) {
+// only what's relevant; everything else just no-ops. Exported for its test.
+export function routeToQueryCache(e: ServerEvent, qc: QueryClient) {
   switch (e.event) {
     case "task_created":
     case "task_updated":
@@ -175,6 +176,13 @@ function routeToQueryCache(e: ServerEvent, qc: QueryClient) {
       qc.invalidateQueries({ queryKey: ["project"] });
       qc.invalidateQueries({ queryKey: ["project-members"] });
       qc.invalidateQueries({ queryKey: ["projects"] });
+      break;
+    case "agent_status":
+      // The agent synced, or its loop changed state. Status queries are
+      // keyed by project KEY and the event carries the id — invalidate the
+      // prefix; only mounted ones refetch.
+      qc.invalidateQueries({ queryKey: ["agent"] });
+      qc.invalidateQueries({ queryKey: ["agent-report"] });
       break;
     default:
       break;

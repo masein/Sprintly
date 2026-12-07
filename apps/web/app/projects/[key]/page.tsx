@@ -208,6 +208,12 @@ export default function ProjectPage() {
             backlog →
           </Link>
           <Link
+            href={`/projects/${project.key}/workstreams`}
+            className="mono inline-flex items-center gap-1 rounded border border-white/10 px-3 py-2.5 text-xs text-chrome-dim hover:border-white/20 hover:text-chrome"
+          >
+            agent workstreams →
+          </Link>
+          <Link
             href={`/projects/${project.key}/vault`}
             className="mono inline-flex items-center gap-1 rounded border border-white/10 px-3 py-2.5 text-xs text-chrome-dim hover:border-white/20 hover:text-chrome"
           >
