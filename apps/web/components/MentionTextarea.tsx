@@ -8,7 +8,7 @@
 // The suggestion list is project members only (that's who you'd tag);
 // the server resolves and notifies whoever the final text actually names.
 
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { listMembers } from "@/lib/projects";
 import { Avatar } from "./Avatar";
@@ -52,6 +52,20 @@ export function MentionTextarea({
   } | null>(null);
   const [selected, setSelected] = useState(0);
 
+  // Where the caret belongs after a pick, applied once React has committed the
+  // new value to the DOM. Doing it on the next animation frame left a gap: the
+  // commit parks the caret at the end of the text, so keys typed before the
+  // frame landed there and the rest went after the mention — out of order.
+  const pendingCaret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const pos = pendingCaret.current;
+    if (!el || pos === null) return;
+    pendingCaret.current = null;
+    el.focus();
+    el.setSelectionRange(pos, pos);
+  }, [value]);
+
   const members = useQuery({
     queryKey: ["members", projectKey],
     queryFn: () => listMembers(projectKey),
@@ -83,12 +97,8 @@ export function MentionTextarea({
     onChange(next);
     setMention(null);
     setSelected(0);
-    // Put the caret right after the inserted "@handle ".
-    const pos = mention.start + handle.length + 2;
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(pos, pos);
-    });
+    // Right after the inserted "@handle "; see the layout effect above.
+    pendingCaret.current = mention.start + handle.length + 2;
   }
 
   return (
