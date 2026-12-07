@@ -118,3 +118,20 @@ pub async fn publish(redis: &Pool, ev: &Event) {
         Err(e) => warn!(error = %e, "redis pool failed; event dropped"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agent_status_reaches_the_project_and_nobody_in_particular() {
+        let project_id = Uuid::now_v7();
+        let ev = Event::AgentStatus { project_id };
+        assert_eq!(ev.project_scope(), Some(project_id));
+        assert_eq!(ev.user_scope(), None);
+        // On the wire it is the event the web client listens for.
+        let wire = serde_json::to_value(&ev).unwrap();
+        assert_eq!(wire["event"], "agent_status");
+        assert_eq!(wire["data"]["project_id"], project_id.to_string());
+    }
+}

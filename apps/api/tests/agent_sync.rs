@@ -21,6 +21,7 @@ use sprintly_api::{
 };
 use sqlx::PgPool;
 use tower::ServiceExt;
+use uuid::Uuid;
 
 fn test_config() -> Config {
     Config {
@@ -478,6 +479,38 @@ async fn bad_snapshots_and_dead_keys_write_nothing(pool: PgPool) {
             .unwrap();
     assert_eq!((tasks, epics), (0, 0));
 
+    // Every limit is a 422. (Validation bodies carry only the generic summary,
+    // so the reason is not read back here.)
+    let mut long_milestone = first_snapshot();
+    long_milestone["loop"]["milestone"] = json!("M".repeat(41));
+    let mut many_questions = first_snapshot();
+    many_questions["loop"]["questions"] = json!((0..51)
+        .map(|i| json!({ "id": format!("Q{i}"), "text": "?" }))
+        .collect::<Vec<_>>());
+    let mut blank_question = first_snapshot();
+    blank_question["loop"]["questions"] = json!([{ "id": "", "text": "Which region?" }]);
+    let mut many_workstreams = first_snapshot();
+    many_workstreams["workstreams"] = json!((0..201)
+        .map(|i| json!({ "ref": format!("M{i}"), "title": "x", "status": "planned" }))
+        .collect::<Vec<_>>());
+    let mut many_tasks = first_snapshot();
+    many_tasks["workstreams"][1]["tasks"] = json!((0..501)
+        .map(|i| json!({ "ref": format!("M2.T{i}"), "title": "x", "state": "planned" }))
+        .collect::<Vec<_>>());
+    let mut odd_task_ref = first_snapshot();
+    odd_task_ref["workstreams"][1]["tasks"][0]["ref"] = json!("M2 T1");
+    for (what, snapshot) in [
+        ("long milestone", long_milestone),
+        ("many questions", many_questions),
+        ("blank question id", blank_question),
+        ("many workstreams", many_workstreams),
+        ("many tasks", many_tasks),
+        ("odd task ref", odd_task_ref),
+    ] {
+        let (status, body) = sync(&app, &key, snapshot).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{what}: {body:?}");
+    }
+
     // A heartbeat is recorded; a made-up status is not.
     let beat = |body: Value| {
         send(
@@ -499,6 +532,12 @@ async fn bad_snapshots_and_dead_keys_write_nothing(pool: PgPool) {
     assert_eq!((loop_status.as_str(), seen), ("sleeping", true));
     let (status, _) = beat(json!({ "status": "napping" })).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, body) = beat(json!({ "status": "running", "detail": "x".repeat(2001) })).await;
+    assert_eq!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "too long a detail: {body:?}"
+    );
 
     // An archived project is read-only for the agent too.
     let (status, body) = send(
@@ -536,4 +575,140 @@ async fn bad_snapshots_and_dead_keys_write_nothing(pool: PgPool) {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _) = sync(&app, &key, first_snapshot()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_workstream_that_changes_is_updated_in_place(pool: PgPool) {
+    let app = app(pool.clone());
+    let (_lead, key) = project_with_agent(&app, "syncepic", "SYG").await;
+    sync(&app, &key, first_snapshot()).await;
+    let before: Vec<(String, Uuid)> = sqlx::query_as(
+        "SELECT external_ref, id FROM epics WHERE external_ref IN ('M2', 'M3') ORDER BY external_ref",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    // M2 is renamed and finished; M3 starts and moves ahead of it. Neither
+    // names its tasks, so the cards are not spoken of.
+    let (status, body) = sync(
+        &app,
+        &key,
+        json!({
+            "loop": { "status": "running" },
+            "workstreams": [
+                { "ref": "M3", "title": "Live PLC data", "status": "in_progress" },
+                { "ref": "M2", "title": "Access control", "status": "done" },
+            ],
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+
+    #[derive(Debug, PartialEq, sqlx::FromRow)]
+    struct Epic {
+        external_ref: String,
+        id: Uuid,
+        name: String,
+        agent_status: Option<String>,
+        agent_position: Option<i32>,
+    }
+    let after: Vec<Epic> = sqlx::query_as(
+        r#"SELECT external_ref, id, name, agent_status, agent_position FROM epics
+           WHERE external_ref IN ('M2', 'M3') ORDER BY external_ref"#,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        after,
+        vec![
+            Epic {
+                external_ref: "M2".into(),
+                id: before[0].1,
+                name: "Access control".into(),
+                agent_status: Some("done".into()),
+                agent_position: Some(1),
+            },
+            Epic {
+                external_ref: "M3".into(),
+                id: before[1].1,
+                name: "Live PLC data".into(),
+                agent_status: Some("in_progress".into()),
+                agent_position: Some(0),
+            },
+        ],
+        "same rows, new words and order"
+    );
+    let cards: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM tasks WHERE is_agent AND deleted_at IS NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        cards, 4,
+        "the cards under M2 are as the first snapshot left them"
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_board_someone_broke_is_refused_not_repaired(pool: PgPool) {
+    let app = app(pool.clone());
+    let (lead, key) = project_with_agent(&app, "syncbroken", "SYF").await;
+
+    // A ref already carried by a task off the agent's board — a Jira key, say
+    // — is a conflict, not a takeover.
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/projects/SYF/tasks",
+        Some(&lead),
+        Some(json!({ "title": "Imported" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    sqlx::query("UPDATE tasks SET external_ref = 'M2.T1' WHERE key = $1")
+        .bind(body["key"].as_str().unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, body) = sync(&app, &key, first_snapshot()).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
+    assert!(
+        body.to_string().contains("'M2.T1' is already used"),
+        "{body:?}"
+    );
+    sqlx::query("UPDATE tasks SET external_ref = NULL WHERE external_ref = 'M2.T1'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // A board missing the column for a state cannot take the snapshot.
+    sqlx::query(
+        r#"UPDATE board_columns SET deleted_at = now()
+           WHERE category = 'review' AND board_id IN (SELECT id FROM boards WHERE kind = 'agent')"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, body) = sync(&app, &key, first_snapshot()).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
+    assert!(body.to_string().contains("no 'review' column"), "{body:?}");
+
+    // And with no board at all, nothing is invented.
+    sqlx::query("UPDATE boards SET deleted_at = now() WHERE kind = 'agent'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, body) = sync(&app, &key, first_snapshot()).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
+    assert!(body.to_string().contains("no agent board"), "{body:?}");
+
+    let (tasks, epics): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM tasks WHERE is_agent), (SELECT count(*) FROM epics)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((tasks, epics), (0, 0), "a refused sync writes nothing");
 }

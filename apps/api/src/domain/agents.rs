@@ -40,9 +40,17 @@ pub const COLUMNS: [(&str, &str); 4] = [
 /// Seconds without a heartbeat before the agent is shown as stale rather than
 /// live. A loop beats once a minute, so the default forgives four misses.
 pub fn stale_after_s() -> i64 {
-    std::env::var("SPRINTLY_AGENT_STALE_AFTER_S")
-        .ok()
-        .and_then(|v| v.trim().parse().ok())
+    stale_after_from(
+        std::env::var("SPRINTLY_AGENT_STALE_AFTER_S")
+            .ok()
+            .as_deref(),
+    )
+}
+
+/// The variable as read: a positive whole number of seconds, or the default for
+/// anything else (unset, blank, zero, negative, not a number).
+fn stale_after_from(raw: Option<&str>) -> i64 {
+    raw.and_then(|v| v.trim().parse().ok())
         .filter(|v| *v > 0)
         .unwrap_or(300)
 }
@@ -306,5 +314,14 @@ mod tests {
         );
         assert!(clean_name(Some("   ")).is_err());
         assert!(clean_name(Some(&"x".repeat(41))).is_err());
+    }
+
+    #[test]
+    fn stale_after_is_a_positive_number_of_seconds_or_the_default() {
+        assert_eq!(stale_after_from(None), 300);
+        assert_eq!(stale_after_from(Some(" 90 ")), 90);
+        for bad in ["", "0", "-5", "soon", "1.5"] {
+            assert_eq!(stale_after_from(Some(bad)), 300, "{bad:?}");
+        }
     }
 }
