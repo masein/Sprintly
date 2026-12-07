@@ -115,7 +115,12 @@ test.describe("F11 two-factor smoke", () => {
       await page.getByRole("button", { name: /\$ verify/ }).click();
       await expect(page.getByText(/didn't work/i)).toBeVisible();
 
-      await page.getByLabel(/authentication code/i).fill(totp(secret));
+      // Use the *next* 30s step's code, not the current one. Enrolment above
+      // consumed the current step's code, and the API rejects a code whose
+      // step is not newer than the last accepted one (replay protection), so
+      // reusing it inside the same 30s fails. The API tolerates ±1 step of
+      // clock skew, so the next step's code is always both valid and fresh.
+      await page.getByLabel(/authentication code/i).fill(totp(secret, Date.now() + 30_000));
       await page.getByRole("button", { name: /\$ verify/ }).click();
       await expect(page).toHaveURL(/\/(me\/day)?$/);
       await expect(page.getByText(`@${handle}`)).toBeVisible();
