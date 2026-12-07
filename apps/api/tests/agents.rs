@@ -373,6 +373,34 @@ async fn the_agent_is_not_a_person(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
+    // Nor can a password reset be started for it: the same answer anyone gets,
+    // and no token behind it. A person's address does mint one.
+    let reset = |email: String| {
+        send(
+            &app,
+            "POST",
+            "/api/v1/auth/password/reset/request",
+            None,
+            Some(json!({ "email": email })),
+        )
+    };
+    let (status, body) = reset(email.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert!(
+        body.get("dev_token").is_none(),
+        "a reset token for the agent: {body:?}"
+    );
+    let minted: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM password_reset_tokens WHERE user_id = $1")
+            .bind(agent_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(minted, 0);
+    let (status, body) = reset("keypeople@sprintly.test".into()).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert!(body["dev_token"].is_string(), "{body:?}");
+
     // It is nobody's teammate.
     let (status, _) = send(
         &app,
@@ -401,4 +429,75 @@ async fn the_agent_is_not_a_person(pool: PgPool) {
     let (status, hits) = send(&app, "GET", "/api/v1/search?q=agent-agk", Some(&lead), None).await;
     assert_eq!(status, StatusCode::OK, "{hits:?}");
     assert!(!hits.to_string().contains("agent-agk"), "{hits:?}");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_archived_project_says_so_to_its_members(pool: PgPool) {
+    let app = app(pool.clone());
+    let (lead, _) = register(&app, "keyarchive").await;
+    let (member, member_user) = register(&app, "keymember").await;
+    make_project(&app, &lead, "AGK").await;
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/projects/AGK/members",
+        Some(&lead),
+        Some(json!({ "user_id": member_user["id"], "role": "contributor" })),
+    )
+    .await;
+    assert!(status.is_success(), "add member: {body:?}");
+    issue(&app, &lead).await;
+
+    // Live, the key is the lead's business: a contributor is simply refused.
+    let (status, _) = send(&app, "GET", KEY_PATH, Some(&member), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Archived, the same member hears why instead of a shrug — nothing about
+    // the project is anyone's to change now.
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/projects/AGK/archive",
+        Some(&lead),
+        None,
+    )
+    .await;
+    assert!(status.is_success(), "archive: {body:?}");
+    let (status, body) = send(&app, "GET", KEY_PATH, Some(&member), None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
+    assert!(body.to_string().contains("archived"), "says why: {body:?}");
+
+    // The lead, who could unarchive it, still reads the key's status.
+    let (status, body) = send(&app, "GET", KEY_PATH, Some(&lead), None).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["agent"]["has_key"], true);
+}
+#[sqlx::test(migrations = "./migrations")]
+async fn the_agents_handle_steps_aside_when_taken(pool: PgPool) {
+    let app = app(pool.clone());
+    let (lead, _) = register(&app, "keyhandle").await;
+    make_project(&app, &lead, "AGK").await;
+    // Somebody already answers to the name the agent would take.
+    sqlx::query(
+        r#"INSERT INTO users (id, email, handle, display_name, password_hash, role, status, kind)
+           VALUES ($1, 'squatter@sprintly.test', 'agent-agk', 'Squatter', '!', 'viewer', 'active', 'human')"#,
+    )
+    .bind(Uuid::now_v7())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    issue(&app, &lead).await;
+    let (status, body) = send(&app, "GET", KEY_PATH, Some(&lead), None).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let handle = body["agent"]["handle"].as_str().unwrap();
+    assert!(
+        handle.starts_with("agent-agk-") && handle.len() == "agent-agk-".len() + 6,
+        "a short suffix, not a clash: {handle}"
+    );
+    let agents: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE kind = 'agent'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(agents, 1);
 }
