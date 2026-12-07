@@ -498,6 +498,12 @@ async fn people_cannot_change_what_the_agent_owns(pool: PgPool) {
             Some(json!({ "to_task_key": human, "kind": "blocks" })),
         ),
         (
+            "unlink",
+            "DELETE",
+            format!("/api/v1/tasks/{task}/links"),
+            Some(json!({ "to_task_key": human, "kind": "blocks" })),
+        ),
+        (
             "parent",
             "PUT",
             format!("/api/v1/tasks/{task}/parent"),
@@ -523,6 +529,12 @@ async fn people_cannot_change_what_the_agent_owns(pool: PgPool) {
             Some(json!({ "column_id": agent.planned_col })),
         ),
         (
+            "bulk-move onto agent board",
+            "POST",
+            format!("/api/v1/projects/{key}/tasks/bulk"),
+            Some(json!({ "task_keys": [human], "op": "column", "column_id": agent.planned_col })),
+        ),
+        (
             "subtask of agent task",
             "PUT",
             format!("/api/v1/tasks/{human}/parent"),
@@ -546,6 +558,12 @@ async fn people_cannot_change_what_the_agent_owns(pool: PgPool) {
             "POST",
             format!("/api/v1/boards/{}/columns", agent.board),
             Some(json!({ "name": "Blocked", "category": "todo" })),
+        ),
+        (
+            "reorder columns",
+            "POST",
+            format!("/api/v1/boards/{}/columns/reorder", agent.board),
+            Some(json!({ "order": [agent.planned_col] })),
         ),
         (
             "rename column",
@@ -588,6 +606,18 @@ async fn people_cannot_change_what_the_agent_owns(pool: PgPool) {
         (title.as_str(), col),
         ("Implement authentication flow", agent.planned_col)
     );
+
+    // Reading is open, and fetched by id the board says what it is.
+    let (status, board) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/boards/{}", agent.board),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{board:?}");
+    assert_eq!(board["kind"], "agent");
 
     // Supervision still has a voice: comments are open.
     let (status, body) = send(
