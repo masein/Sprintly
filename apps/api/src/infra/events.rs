@@ -64,6 +64,10 @@ pub enum Event {
     /// to the affected user (who, on removal, no longer passes the project
     /// filter but still needs to hear about it).
     MemberChanged { project_id: Uuid, user_id: Uuid },
+    /// The project's agent reported something new about itself: a sync
+    /// landed, the loop changed state, or it came back after going quiet.
+    /// Carries no detail — the client refetches the status.
+    AgentStatus { project_id: Uuid },
 }
 
 impl Event {
@@ -78,7 +82,8 @@ impl Event {
             | Self::TaskDeleted { project_id, .. }
             | Self::CommentCreated { project_id, .. }
             | Self::PresenceUpdate { project_id, .. }
-            | Self::MemberChanged { project_id, .. } => Some(*project_id),
+            | Self::MemberChanged { project_id, .. }
+            | Self::AgentStatus { project_id } => Some(*project_id),
             Self::NotificationCreated { .. } => None,
         }
     }
@@ -111,5 +116,22 @@ pub async fn publish(redis: &Pool, ev: &Event) {
             }
         }
         Err(e) => warn!(error = %e, "redis pool failed; event dropped"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agent_status_reaches_the_project_and_nobody_in_particular() {
+        let project_id = Uuid::now_v7();
+        let ev = Event::AgentStatus { project_id };
+        assert_eq!(ev.project_scope(), Some(project_id));
+        assert_eq!(ev.user_scope(), None);
+        // On the wire it is the event the web client listens for.
+        let wire = serde_json::to_value(&ev).unwrap();
+        assert_eq!(wire["event"], "agent_status");
+        assert_eq!(wire["data"]["project_id"], project_id.to_string());
     }
 }

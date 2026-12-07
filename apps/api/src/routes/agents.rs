@@ -7,23 +7,29 @@
 //!
 //! For the agent, with its key:
 //!   GET    /agent/whoami            — which project this key speaks for
+//!   PUT    /agent/sync              — a snapshot; the agent board is made to match
+//!   POST   /agent/heartbeat         — "still here", and what the loop is doing
 
 use axum::{
     extract::{Path, State},
     http::StatusCode,
     response::IntoResponse,
-    routing::get,
+    routing::{get, post, put},
     Json, Router,
 };
 use serde::Deserialize;
 
 use crate::{
     domain::{
-        agents,
+        agent_sync::{self, Heartbeat, Snapshot},
+        agents::{self, AgentIdentity},
         permissions::{can, Action},
         projects as project_ctx,
     },
-    infra::AppState,
+    infra::{
+        events::{self, Event},
+        AppState,
+    },
     middleware::{AgentCaller, CurrentUser},
     AppError, AppResult,
 };
@@ -35,6 +41,8 @@ pub fn router() -> Router<AppState> {
             get(key_status).post(issue_key).delete(revoke_key),
         )
         .route("/agent/whoami", get(whoami))
+        .route("/agent/sync", put(sync))
+        .route("/agent/heartbeat", post(heartbeat))
 }
 
 /// The agent's credential is the lead's to manage, like webhooks and the
@@ -109,4 +117,60 @@ async fn whoami(AgentCaller(agent): AgentCaller) -> AppResult<impl IntoResponse>
         "archived": agent.archived,
         "agent": agent.name,
     })))
+}
+
+/// The agent writes to a live project only: an archived one is read-only for
+/// everybody.
+fn writable(agent: &AgentIdentity) -> AppResult<()> {
+    if agent.archived {
+        return Err(AppError::Conflict("project is archived".into()));
+    }
+    Ok(())
+}
+
+async fn sync(
+    State(state): State<AppState>,
+    AgentCaller(agent): AgentCaller,
+    Json(snapshot): Json<Snapshot>,
+) -> AppResult<impl IntoResponse> {
+    writable(&agent)?;
+    agent_sync::validate(&snapshot)?;
+    let (result, to_publish) = agent_sync::apply(&state.db, &agent, &snapshot).await?;
+    for ev in &to_publish {
+        events::publish(&state.redis, ev).await;
+    }
+    Ok(Json(result))
+}
+
+async fn heartbeat(
+    State(state): State<AppState>,
+    AgentCaller(agent): AgentCaller,
+    Json(hb): Json<Heartbeat>,
+) -> AppResult<impl IntoResponse> {
+    writable(&agent)?;
+    if !agent_sync::LOOP_STATUSES.contains(&hb.status.as_str()) {
+        return Err(AppError::Validation(format!(
+            "status must be one of: {}",
+            agent_sync::LOOP_STATUSES.join(", ")
+        )));
+    }
+    for (what, v, max) in [
+        ("milestone", &hb.milestone, 40),
+        ("stage", &hb.stage, 40),
+        ("detail", &hb.detail, 2000),
+    ] {
+        if v.as_ref().is_some_and(|s| s.chars().count() > max) {
+            return Err(AppError::Validation(format!("{what} is too long")));
+        }
+    }
+    if agent_sync::heartbeat(&state.db, &agent, &hb, agents::stale_after_s()).await? {
+        events::publish(
+            &state.redis,
+            &Event::AgentStatus {
+                project_id: agent.project_id,
+            },
+        )
+        .await;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }

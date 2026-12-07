@@ -711,6 +711,23 @@ criterion, through the real router.
 **Test plan (B):** Integration `apps/api/tests/agents.rs`, one test per
 criterion; unit tests for key shape and name rules in `domain::agents`.
 
+**Acceptance criteria (C):**
+1. A first sync fills the agent board: one epic per workstream, one card per
+   task in the column its state maps to, written as the agent's user, with
+   the agent's ref kept on the card.
+2. Sending the same snapshot again changes nothing and records no activity.
+3. A later snapshot moves, retitles and reopens cards, and removes the ones
+   the agent dropped; a workstream sent without `tasks` keeps its cards.
+4. A snapshot in which finished workstreams carry their tasks (a backfill)
+   files them under the right workstreams, done.
+5. Malformed snapshots answer `422` and change nothing; a revoked key answers
+   `401`; an archived project answers `409`. A heartbeat updates the loop
+   state without touching the board.
+
+**Test plan (C):** Integration `apps/api/tests/agent_sync.rs`, one test per
+criterion; unit tests for the state mapping and validation in
+`domain::agent_sync`.
+
 ---
 
 ## Changelog of this file
@@ -718,3 +735,4 @@ criterion; unit tests for key shape and name rules in `domain::agents`.
 - _initial_ — roadmap created with M11–M17 (H1–H7, F1–F18).
 - _2026-12-06_ — M18 added: F19 agent workstreams (parts A–G); part A in progress.
 - _2026-12-06_ — F19: agent routes live at `/agent/*` under `/api/v1` (not `/agent/v1/*`); part B criteria added.
+- _2026-12-06_ — F19: part C criteria added.

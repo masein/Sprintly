@@ -88,6 +88,19 @@ users ──┬─< sessions ──< refresh_tokens
   `questions`. Liveness is not a column — it is the heartbeat's age at read
   time.
 
+### Agent ingest (F19-C)
+
+- **`epics.agent_position`** — the workstream's place in the agent's roadmap,
+  rewritten by every sync. **`epics.agent_status`** ∈ {`planned`,
+  `in_progress`, `verification`, `done`}: what the agent says about the
+  workstream as a whole. Both `NULL` on human epics.
+- A sync upserts epics on `(project_id, external_ref)` and tasks on
+  `(project_id, external_ref)`; the task's state picks its column by category
+  (`planned` → todo, `in_progress` → in_progress, `verification` → review,
+  `done` → done). `agent_meta` keeps `state`, `reopened`, `notes`, `model`,
+  `verified`.
+- Tasks the agent stops naming are soft-deleted, like any deleted task.
+
 - `users.email` is `citext` with `users_email_active_idx` (unique where
   `deleted_at IS NULL`) — soft-deleted accounts free their email.
 - `users.handle` mirrors that pattern for @mentions.
