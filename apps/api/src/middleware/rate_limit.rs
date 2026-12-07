@@ -38,6 +38,11 @@ pub fn twofa_per_min() -> u32 {
     env_u32("SPRINTLY_RL_2FA_PER_MIN", 10)
 }
 
+/// Requests allowed per minute for one project's agent (sync + heartbeat).
+pub fn agent_per_min() -> u32 {
+    env_u32("SPRINTLY_RL_AGENT_PER_MIN", 120)
+}
+
 /// Core fixed-window check against any Redis connection. Testable without the
 /// full `AppState` (see `tests/rate_limit.rs`).
 pub async fn hit_conn<C>(conn: &mut C, key: &str, limit: u32, window_secs: u64) -> AppResult<()>

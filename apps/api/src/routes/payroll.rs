@@ -438,7 +438,7 @@ async fn aggregate_users(
                AND tl.deleted_at IS NULL
                AND tl.ended_at IS NOT NULL
                AND tl.started_at >= $1 AND tl.started_at < $2
-        WHERE  u.deleted_at IS NULL AND u.status = 'active'
+        WHERE  u.deleted_at IS NULL AND u.status = 'active' AND u.kind = 'human'
         GROUP  BY u.id, u.handle, u.display_name, u.currency, u.hourly_rate_cents
         ORDER  BY u.handle
         "#,

@@ -64,7 +64,8 @@ pub async fn resolve_handles(db: &PgPool, handles: &[String]) -> AppResult<Vec<U
     }
     let ids: Vec<Uuid> = sqlx::query_scalar(
         r#"SELECT id FROM users
-           WHERE lower(handle) = ANY($1) AND deleted_at IS NULL AND status = 'active'"#,
+           WHERE lower(handle) = ANY($1) AND deleted_at IS NULL AND status = 'active'
+             AND kind = 'human'"#,
     )
     .bind(handles)
     .fetch_all(db)

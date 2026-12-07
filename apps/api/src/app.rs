@@ -32,6 +32,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::email_prefs::router())
         .merge(routes::two_factor::router())
         .merge(routes::api_tokens::router())
+        .merge(routes::agents::router())
         .merge(routes::admin::router())
         .merge(routes::projects::router())
         .merge(routes::project_documents::router())

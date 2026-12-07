@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT t.reporter_id AS \"user_id?: Uuid\",\n               COUNT(*)::bigint AS \"n!: i64\"\n        FROM   tasks t\n        WHERE  t.type = 'bug' AND t.status = 'done'\n          AND  t.deleted_at IS NULL AND t.reporter_id IS NOT NULL\n          AND  NOT t.is_agent\n        GROUP  BY t.reporter_id\n        HAVING COUNT(*) >= 50\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id?: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "n!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "632db4839abb727a08cc1fc5a6f08c91b74cfe137ad6bdcb6d9660df986b1119"
+}

@@ -173,6 +173,28 @@ database. It demands an explicit `--confirm` (it overwrites data) and writes a
    one-shot `migrate` service and exit; the API picks up from the restored
    schema.
 
+## Shipped in F19-B (agent keys)
+
+- An agent key is `sla_` + base64url(32 random bytes). Shown once, on issue;
+  the database keeps sha256 of the raw bytes in `project_agents.key_hash`.
+- **Scope is structural.** `/agent/*` handlers take the `AgentCaller`
+  extractor, which accepts an agent key and nothing else (header only, so no
+  cookie and no CSRF). Every other handler takes `CurrentUser`, which never
+  reads `project_agents`. A leaked agent key reaches one project's agent
+  routes: it cannot read tasks, the vault, or any other project.
+- **Issue, rotate, revoke** are the project lead's, and need an interactive
+  session — a personal API token cannot mint or revoke an agent key, for the
+  same reason it cannot mint another token. Rotation replaces the hash in one
+  statement; revocation clears it. Both take effect on the next request.
+- **The agent's user is inert.** Address under `.invalid`, a password hash
+  that is not a hash, `kind = 'agent'` excluded from login and reset, role
+  `viewer`, member of nothing.
+- **Rate limit:** 120 requests a minute per project
+  (`SPRINTLY_RL_AGENT_PER_MIN`).
+- **What it can write** (from F19-C): only rows on its own project's agent
+  board. Titles and notes it sends are rendered as text/Markdown like any
+  task; treat them as untrusted input, same as a teammate's.
+
 ## Still to come
 
 - **TOTP 2FA (RFC 6238)** with backup codes. Required for admin, optional

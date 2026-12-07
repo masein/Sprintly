@@ -176,7 +176,7 @@ async fn search(
                handle       AS "handle!: String",
                display_name AS "display_name!: String"
         FROM   users
-        WHERE  deleted_at IS NULL
+        WHERE  deleted_at IS NULL AND kind = 'human'
           -- Email matches only the exact (case-insensitive) address: you can
           -- still find someone by their email to add them to a project, but a
           -- prefix match let any user recover every address one character at

@@ -3,6 +3,7 @@
 
 pub mod achievements;
 pub mod agent_board;
+pub mod agents;
 pub mod api_tokens;
 pub mod backups;
 pub mod board_views;

@@ -151,7 +151,7 @@ async fn list_users(
                created_at    AS "created_at!: DateTime<Utc>",
                last_seen_at
         FROM   users
-        WHERE  deleted_at IS NULL
+        WHERE  deleted_at IS NULL AND kind = 'human'
           AND  ($1::text IS NULL OR
                 handle ILIKE '%' || $1 || '%'
                 OR display_name ILIKE '%' || $1 || '%'
