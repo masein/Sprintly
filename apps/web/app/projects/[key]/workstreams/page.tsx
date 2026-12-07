@@ -7,9 +7,10 @@
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Bot, KeyRound } from "lucide-react";
+import { Bot, FileText, KeyRound } from "lucide-react";
 import { AgentBoard } from "@/components/AgentBoard";
 import { AgentKeyDialog } from "@/components/AgentKeyDialog";
+import { AgentReportPanel } from "@/components/AgentReportPanel";
 import { AgentStatusStrip } from "@/components/AgentStatusStrip";
 import { AppShell } from "@/components/AppShell";
 import { Breadcrumbs, projectCrumbs } from "@/components/Breadcrumbs";
@@ -24,6 +25,7 @@ export default function WorkstreamsPage() {
   const key = params?.key ?? "";
   const router = useRouter();
   const [showKey, setShowKey] = useState(false);
+  const [showReport, setShowReport] = useState(false);
 
   const projectQ = useQuery({ queryKey: ["project", key], queryFn: () => getProject(key) });
   const statusQ = useQuery({
@@ -108,15 +110,24 @@ export default function WorkstreamsPage() {
           <AgentStatusStrip
             agent={agent}
             actions={
-              canManage ? (
+              <>
                 <button
                   type="button"
-                  onClick={() => setShowKey(true)}
+                  onClick={() => setShowReport(true)}
                   className="mono inline-flex items-center gap-1.5 rounded border border-white/10 px-2 py-1 text-[11px] text-chrome-dim hover:border-white/20 hover:text-chrome"
                 >
-                  <KeyRound size={11} /> api key
+                  <FileText size={11} /> report
                 </button>
-              ) : null
+                {canManage && (
+                  <button
+                    type="button"
+                    onClick={() => setShowKey(true)}
+                    className="mono inline-flex items-center gap-1.5 rounded border border-white/10 px-2 py-1 text-[11px] text-chrome-dim hover:border-white/20 hover:text-chrome"
+                  >
+                    <KeyRound size={11} /> api key
+                  </button>
+                )}
+              </>
             }
           />
           {tasksQ.error ? (
@@ -132,6 +143,9 @@ export default function WorkstreamsPage() {
       )}
 
       {showKey && <AgentKeyDialog projectKey={key} onClose={() => setShowKey(false)} />}
+      {showReport && agent && (
+        <AgentReportPanel projectKey={key} agent={agent} onClose={() => setShowReport(false)} />
+      )}
     </AppShell>
   );
 }
