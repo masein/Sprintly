@@ -9,15 +9,18 @@
 ignore = [
     # RUSTSEC-2023-0071 — Marvin attack (timing sidechannel) in `rsa` 0.9.x.
     #
-    # No fixed version exists upstream. It reaches the lockfile through
-    # `sqlx-mysql`, which we do not build: sqlx is configured with the postgres
-    # driver only, and `cargo tree -i rsa --target all` finds no path to it.
-    # Nothing in the shipped binary links this crate, so there is no key to
-    # recover through a sidechannel that isn't there.
+    # Fixed in rsa 0.10.0. It reaches the lockfile through `sqlx-mysql`, which
+    # we do not build: sqlx is configured with the postgres driver only, and
+    # `cargo tree -i rsa --target all` finds no path to it. Nothing in the
+    # shipped binary links this crate, so there is no key to recover through a
+    # sidechannel that isn't there.
     #
-    # Recheck when sqlx cuts a release that drops the dependency, or if we ever
-    # enable the MySQL driver — at which point this becomes real and this entry
-    # must go.
+    # Nor can it be bumped on its own: every sqlx 0.8.x pins rsa ^0.9. Only
+    # sqlx ≥0.9.0 moves to rsa 0.10, and sqlx 0.9 needs Rust 1.94 against our
+    # MSRV of 1.89.
+    #
+    # Drop this entry with the sqlx 0.9 upgrade, or immediately if we ever
+    # enable the MySQL driver — at which point this becomes real.
     "RUSTSEC-2023-0071",
 
     # RUSTSEC-2026-0459 — `libsqlite3-sys` 0.30.x bundles a C SQLite with
@@ -27,11 +30,12 @@ ignore = [
     # `sqlx-sqlite`, a driver we never build (sqlx is configured with the
     # postgres feature only). `cargo tree -i libsqlite3-sys --target all` finds
     # no normal, build or dev path to it, so no SQLite is linked into anything
-    # we ship. Nor can it be bumped: every sqlx 0.8.x pins libsqlite3-sys
-    # ^0.30.1 and sqlx 0.9.0 caps it below 0.38, so no sqlx release allows
-    # the fixed ≥0.39 yet.
+    # we ship. Nor can it be bumped on its own: every sqlx 0.8.x pins
+    # libsqlite3-sys ^0.30.1 and sqlx 0.9.0 caps it below 0.38. sqlx 0.9.1 is
+    # the first release to allow the fixed ≥0.39, and it needs Rust 1.94
+    # against our MSRV of 1.89.
     #
-    # Recheck on the next sqlx upgrade, or immediately if the SQLite driver is
-    # ever enabled.
+    # Drop this entry with the sqlx 0.9 upgrade, or immediately if the SQLite
+    # driver is ever enabled.
     "RUSTSEC-2026-0459",
 ]
