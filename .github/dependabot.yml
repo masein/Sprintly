@@ -40,3 +40,11 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    ignore:
+      # With dtolnay/rust-toolchain the tag IS the Rust version to install, and
+      # the `api · msrv` job pins @1.89 on purpose. Dependabot read that as an
+      # action release and proposed 1.89 → 1.120 (#219): a toolchain that does
+      # not exist, which the job then failed to install. Move the pin by hand,
+      # in step with `rust-version` in Cargo.toml and the `FROM rust:` lines in
+      # infra/docker/api.Dockerfile.
+      - dependency-name: "dtolnay/rust-toolchain"
