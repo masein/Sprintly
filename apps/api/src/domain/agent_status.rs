@@ -546,6 +546,68 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_list_is_silence() {
+        assert_eq!(list(&[]), "");
+    }
+
+    #[test]
+    fn a_sentence_ends_once() {
+        assert_eq!(
+            stop("Waiting on an answer: Q1 Which region?".into()),
+            "Waiting on an answer: Q1 Which region?"
+        );
+        assert_eq!(
+            stop("Waiting on an answer: Q1 the region".into()),
+            "Waiting on an answer: Q1 the region."
+        );
+    }
+
+    #[test]
+    fn silence_is_said_in_the_largest_whole_unit() {
+        assert_eq!(silence(30.0), "1 minute");
+        assert_eq!(silence(90.0), "1 minute");
+        assert_eq!(silence(600.0), "10 minutes");
+        assert_eq!(silence(3600.0), "1 hour");
+        assert_eq!(silence(47.0 * 3600.0), "47 hours");
+        assert_eq!(silence(48.0 * 3600.0), "2 days");
+        assert_eq!(silence(10.0 * 86400.0), "10 days");
+    }
+
+    #[test]
+    fn every_loop_state_has_its_sentence() {
+        let view = |status: Option<&str>, stage: Option<&str>| LoopView {
+            status: status.map(Into::into),
+            milestone: None,
+            stage: stage.map(Into::into),
+            detail: None,
+            branch: None,
+            pr_url: None,
+            questions: json!([]),
+        };
+        let say = |status: Option<&str>, stage: Option<&str>| {
+            loop_sentence("autoloop", &view(status, stage), "live", None)
+        };
+        assert_eq!(say(Some("running"), None), "autoloop is running.");
+        assert_eq!(say(Some("running"), Some("  ")), "autoloop is running.");
+        assert_eq!(say(Some("blocked"), None), "autoloop is blocked.");
+        assert_eq!(
+            say(Some("waiting_merge"), None),
+            "autoloop is waiting for its pull request to be merged."
+        );
+        assert_eq!(say(Some("sleeping"), None), "autoloop is sleeping.");
+        assert_eq!(say(Some("stopped"), None), "autoloop is stopped.");
+        assert_eq!(
+            say(Some("thinking"), None),
+            "autoloop reports \"thinking\"."
+        );
+        // Stale, but with no record of when it went quiet: no duration to give.
+        assert_eq!(
+            loop_sentence("autoloop", &view(Some("stopped"), None), "stale", None),
+            "autoloop is stopped."
+        );
+    }
+
+    #[test]
     fn a_running_loop_reads_in_three_parts() {
         let s = status(
             Some("running"),
