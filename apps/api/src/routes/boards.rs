@@ -60,6 +60,9 @@ pub struct BoardDto {
     pub name: String,
     pub r#type: String,
     pub is_default: bool,
+    /// `human` (the team's) or `agent` (the read-only mirror of an agent's
+    /// roadmap — at most one per project, never the default).
+    pub kind: String,
     pub columns: Vec<ColumnDto>,
     pub created_at: DateTime<Utc>,
 }
@@ -190,6 +193,7 @@ async fn edit_board(
     if !can(&user.as_actor(), Action::ManageBoards, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_board(&state.db, board_id).await?;
     sqlx::query("UPDATE boards SET name = COALESCE($2, name) WHERE id = $1")
         .bind(board_id)
         .bind(req.name)
@@ -218,6 +222,7 @@ async fn create_column(
     if !can(&user.as_actor(), Action::ManageColumns, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_board(&state.db, board_id).await?;
 
     // Compute sort_order: max + 1024, or fractional insert after a sibling.
     let sort_order = match req.after_column_id {
@@ -263,6 +268,7 @@ async fn edit_column(
     if !can(&user.as_actor(), Action::ManageColumns, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_column(&state.db, column_id).await?;
 
     if let Some(n) = req.wip_limit {
         if n <= 0 {
@@ -298,6 +304,7 @@ async fn delete_column(
     if !can(&user.as_actor(), Action::ManageColumns, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_column(&state.db, column_id).await?;
 
     // Refuse if the column still holds tasks. Force the user to move them
     // first — preserves history and avoids accidental data loss.
@@ -332,6 +339,7 @@ async fn reorder_columns(
     if !can(&user.as_actor(), Action::ManageColumns, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_board(&state.db, board_id).await?;
 
     // Validate: every id provided must belong to this board, and the set
     // sizes must match (no missing, no extras).
@@ -434,6 +442,7 @@ async fn fetch_boards_with_columns(db: &PgPool, project_id: Uuid) -> AppResult<V
                name        AS "name!: String",
                type        AS "type!: String",
                is_default  AS "is_default!: bool",
+               kind        AS "kind!: String",
                created_at  AS "created_at!: DateTime<Utc>"
         FROM   boards
         WHERE  project_id = $1 AND deleted_at IS NULL
@@ -453,6 +462,7 @@ async fn fetch_boards_with_columns(db: &PgPool, project_id: Uuid) -> AppResult<V
             name: b.name,
             r#type: b.r#type,
             is_default: b.is_default,
+            kind: b.kind,
             columns,
             created_at: b.created_at,
         });
@@ -468,6 +478,7 @@ async fn fetch_board(db: &PgPool, board_id: Uuid) -> AppResult<BoardDto> {
                name        AS "name!: String",
                type        AS "type!: String",
                is_default  AS "is_default!: bool",
+               kind        AS "kind!: String",
                created_at  AS "created_at!: DateTime<Utc>"
         FROM   boards
         WHERE  id = $1 AND deleted_at IS NULL
@@ -484,6 +495,7 @@ async fn fetch_board(db: &PgPool, board_id: Uuid) -> AppResult<BoardDto> {
         name: b.name,
         r#type: b.r#type,
         is_default: b.is_default,
+        kind: b.kind,
         columns,
         created_at: b.created_at,
     })

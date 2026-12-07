@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT t.id              AS \"id!: Uuid\",\n               t.key             AS \"key!: String\",\n               t.project_id      AS \"project_id!: Uuid\",\n               p.key             AS \"project_key!: String\",\n               t.board_id        AS \"board_id!: Uuid\",\n               t.column_id       AS \"column_id!: Uuid\",\n               t.title           AS \"title!: String\",\n               t.description     AS \"description!: String\",\n               t.type            AS \"type!: String\",\n               t.priority        AS \"priority!: String\",\n               t.status          AS \"status!: String\",\n               t.assignee_id,\n               t.reporter_id,\n               t.parent_task_id,\n               parent.key        AS \"parent_key?: String\",\n               t.epic_id,\n               t.sprint_id,\n               t.estimate_minutes,\n               t.story_points,\n               t.due_date,\n               t.labels          AS \"labels!: Vec<String>\",\n               t.order_in_column AS \"order_in_column!: f64\",\n               t.created_at      AS \"created_at!: DateTime<Utc>\",\n               t.updated_at      AS \"updated_at!: DateTime<Utc>\",\n               t.completed_at,\n               -- Live subtasks under this task — the badge every list shows.\n               (SELECT count(*) FROM tasks c\n                 WHERE c.parent_task_id = t.id AND c.deleted_at IS NULL)\n                                 AS \"subtask_count!: i64\"\n        FROM   tasks t\n        JOIN   projects p ON p.id = t.project_id\n        LEFT JOIN tasks parent ON parent.id = t.parent_task_id\n        WHERE  t.key = $1 AND t.project_id = $2 AND t.deleted_at IS NULL\n        ",
+  "query": "\n        SELECT t.id              AS \"id!: Uuid\",\n               t.key             AS \"key!: String\",\n               t.project_id      AS \"project_id!: Uuid\",\n               p.key             AS \"project_key!: String\",\n               t.board_id        AS \"board_id!: Uuid\",\n               t.column_id       AS \"column_id!: Uuid\",\n               t.title           AS \"title!: String\",\n               t.description     AS \"description!: String\",\n               t.type            AS \"type!: String\",\n               t.priority        AS \"priority!: String\",\n               t.status          AS \"status!: String\",\n               t.assignee_id,\n               t.reporter_id,\n               t.parent_task_id,\n               parent.key        AS \"parent_key?: String\",\n               t.epic_id,\n               t.sprint_id,\n               t.estimate_minutes,\n               t.story_points,\n               t.due_date,\n               t.labels          AS \"labels!: Vec<String>\",\n               t.order_in_column AS \"order_in_column!: f64\",\n               t.created_at      AS \"created_at!: DateTime<Utc>\",\n               t.updated_at      AS \"updated_at!: DateTime<Utc>\",\n               t.completed_at,\n               t.is_agent        AS \"is_agent!: bool\",\n               t.external_ref,\n               t.agent_meta      AS \"agent_meta!: serde_json::Value\",\n               -- Live subtasks under this task — the badge every list shows.\n               (SELECT count(*) FROM tasks c\n                 WHERE c.parent_task_id = t.id AND c.deleted_at IS NULL)\n                                 AS \"subtask_count!: i64\"\n        FROM   tasks t\n        JOIN   projects p ON p.id = t.project_id\n        LEFT JOIN tasks parent ON parent.id = t.parent_task_id\n        WHERE  t.key = $1 AND t.project_id = $2 AND t.deleted_at IS NULL\n        ",
   "describe": {
     "columns": [
       {
@@ -130,6 +130,21 @@
       },
       {
         "ordinal": 25,
+        "name": "is_agent!: bool",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 26,
+        "name": "external_ref",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 27,
+        "name": "agent_meta!: serde_json::Value",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 28,
         "name": "subtask_count!: i64",
         "type_info": "Int8"
       }
@@ -166,8 +181,11 @@
       false,
       false,
       true,
+      false,
+      true,
+      false,
       null
     ]
   },
-  "hash": "559e6f63c952054ac5c21ba5c288b151ff08bada60c9db9ea6e9f710fe60e4b5"
+  "hash": "df390564f8052ebfdaf1e8d939a80dd9d8c75d0185315d7e441273a0e3622602"
 }

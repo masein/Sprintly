@@ -172,7 +172,7 @@ async fn project_dashboard(
           COUNT(*) FILTER (WHERE status = 'review')      AS "review!: i64",
           COUNT(*) FILTER (WHERE status = 'done')        AS "done!: i64"
         FROM tasks
-        WHERE project_id = $1 AND deleted_at IS NULL
+        WHERE project_id = $1 AND deleted_at IS NULL AND NOT is_agent
         "#,
         pid
     )
@@ -295,7 +295,7 @@ async fn project_dashboard(
                u.handle       AS "actor_handle?: String",
                a.created_at   AS "created_at!: DateTime<Utc>"
         FROM   task_activity a
-        JOIN   tasks t ON t.id = a.task_id AND t.deleted_at IS NULL
+        JOIN   tasks t ON t.id = a.task_id AND t.deleted_at IS NULL AND NOT t.is_agent
         LEFT JOIN users u ON u.id = a.actor_id
         WHERE  t.project_id = $1
         ORDER  BY a.created_at DESC
@@ -331,6 +331,7 @@ async fn project_dashboard(
                AND blocker.deleted_at IS NULL
         WHERE  t.project_id = $1
            AND t.deleted_at IS NULL
+           AND NOT t.is_agent
            AND t.status <> 'done'
         GROUP  BY t.id, t.key, t.title
         ORDER  BY "blocked_by!: i64" DESC, t.updated_at DESC
@@ -364,6 +365,7 @@ async fn project_dashboard(
         LEFT JOIN users u ON u.id = t.assignee_id
         WHERE  t.project_id = $1
           AND  t.deleted_at IS NULL
+          AND  NOT t.is_agent
           AND  t.status <> 'done'
           AND  t.due_date IS NOT NULL
           AND  t.due_date <= $2

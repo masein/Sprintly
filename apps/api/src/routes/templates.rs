@@ -285,6 +285,7 @@ async fn bulk(
     if !can(&user.as_actor(), needed, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_any_task_key(&state.db, ctx.id, &req.task_keys).await?;
     if req.task_keys.is_empty() {
         return Err(AppError::BadRequest("no tasks selected".into()));
     }
@@ -333,6 +334,7 @@ async fn bulk(
             templates::bulk_sprint(&state.db, ctx.id, &req.task_keys, sprint_id).await?
         }
         BulkOp::Column { column_id } => {
+            crate::domain::agent_board::forbid_column(&state.db, column_id).await?;
             let row: Option<(Uuid, String)> = sqlx::query_as(
                 r#"SELECT bc.board_id, bc.category FROM board_columns bc
                    JOIN boards b ON b.id = bc.board_id

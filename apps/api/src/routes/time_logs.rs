@@ -119,6 +119,8 @@ async fn start_timer(
     if !can(&user.as_actor(), Action::EditTask, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    // Time on the agent's work is nobody's timesheet.
+    crate::domain::agent_board::forbid_task(&state.db, task.id).await?;
 
     let id = Uuid::now_v7();
     let insert = sqlx::query(
@@ -241,6 +243,8 @@ async fn create_manual(
     if !can(&user.as_actor(), Action::EditTask, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    // Time on the agent's work is nobody's timesheet.
+    crate::domain::agent_board::forbid_task(&state.db, task.id).await?;
 
     ensure_week_open(&state.db, user.id, req.started_at).await?;
 

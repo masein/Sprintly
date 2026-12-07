@@ -1422,7 +1422,7 @@ pub async fn export_bundle(db: &PgPool, project_id: Uuid) -> AppResult<ExportBun
                   t.created_at   AS "created_at!: DateTime<Utc>"
              FROM tasks t
              JOIN board_columns bc ON bc.id = t.column_id
-            WHERE t.project_id = $1 AND t.deleted_at IS NULL
+            WHERE t.project_id = $1 AND t.deleted_at IS NULL AND NOT t.is_agent
             ORDER BY t.key"#,
         project_id
     )

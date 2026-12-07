@@ -196,6 +196,7 @@ async fn update_epic(
     if !can(&user.as_actor(), Action::EditProject, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_epic(&state.db, id).await?;
     if let Some(name) = &req.name {
         check_name(name, "epic")?;
     }
@@ -229,6 +230,7 @@ async fn delete_epic(
     if !can(&user.as_actor(), Action::EditProject, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_epic(&state.db, id).await?;
     roadmap::epic_delete(&state.db, id, pid).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -313,6 +315,10 @@ async fn assign_epic(
     let ctx = project_ctx::load_by_key(&state.db, &project_key, user.id).await?;
     if !can(&user.as_actor(), Action::EditTask, ctx.as_resource()) {
         return Err(AppError::Forbidden);
+    }
+    crate::domain::agent_board::forbid_task_key(&state.db, project_id, &task_key).await?;
+    if let Some(epic_id) = req.epic_id {
+        crate::domain::agent_board::forbid_epic(&state.db, epic_id).await?;
     }
     // An epic can only group tasks from its own project.
     if let Some(epic_id) = req.epic_id {

@@ -101,7 +101,7 @@ pub async fn report_data(db: &PgPool, project_id: Uuid) -> AppResult<ReportData>
         FROM   tasks t
         LEFT JOIN board_columns bc ON bc.id = t.column_id
         LEFT JOIN users u          ON u.id = t.assignee_id
-        WHERE  t.project_id = $1 AND t.deleted_at IS NULL
+        WHERE  t.project_id = $1 AND t.deleted_at IS NULL AND NOT t.is_agent
         ORDER  BY t.key
         "#
     ))

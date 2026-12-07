@@ -732,6 +732,7 @@ async fn add_link(
     if !can(&user.as_actor(), Action::EditTask, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_task(&state.db, from.id).await?;
     // The target must be a task the caller can see. Otherwise linking to
     // `OTHER-7` and reading the link list back would disclose another
     // project's titles and statuses. Hidden and missing both answer 404, so
@@ -771,6 +772,7 @@ async fn remove_link(
     if !can(&user.as_actor(), Action::EditTask, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_task(&state.db, from.id).await?;
     let to = resolve_task(&state.db, &req.to_task_key).await?;
     sqlx::query(
         r#"DELETE FROM task_links
@@ -910,6 +912,7 @@ async fn reorder_subtasks(
     if !can(&user.as_actor(), Action::EditTask, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_task(&state.db, task.id).await?;
     if req.keys.len() > 500 {
         return Err(AppError::BadRequest(
             "too many subtasks in one reorder".into(),
@@ -977,6 +980,10 @@ async fn set_parent(
     let ctx = project_ctx::load_by_id(&state.db, task.project_id, user.id).await?;
     if !can(&user.as_actor(), Action::EditTask, ctx.as_resource()) {
         return Err(AppError::Forbidden);
+    }
+    crate::domain::agent_board::forbid_task(&state.db, task.id).await?;
+    if let Some(parent_key) = req.parent_key.as_deref() {
+        crate::domain::agent_board::forbid_task_key(&state.db, task.project_id, parent_key).await?;
     }
 
     match req.parent_key.as_deref() {
@@ -1170,6 +1177,7 @@ async fn create_attachment(
     if !can(&user.as_actor(), Action::EditTask, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_task(&state.db, task.id).await?;
 
     let id = Uuid::now_v7();
     let storage_key = format!("tasks/{}/{}", task.id, id);

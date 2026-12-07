@@ -594,6 +594,7 @@ async fn assign_task(
     if !can(&user.as_actor(), Action::EditTask, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_task_key(&state.db, project_id, &task_key).await?;
     let updated = sqlx::query(
         r#"
         UPDATE tasks SET sprint_id = $1

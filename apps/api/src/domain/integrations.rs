@@ -171,6 +171,8 @@ async fn transition_to_done(db: &PgPool, task_id: Uuid) -> AppResult<()> {
         FROM   board_columns bc
         JOIN   tasks t ON t.board_id = bc.board_id
         WHERE  t.id = $1 AND bc.category = 'done' AND bc.deleted_at IS NULL
+          -- A merged PR doesn't move the agent's card: its own sync does.
+          AND  NOT t.is_agent
         ORDER  BY bc.sort_order ASC
         LIMIT  1
         "#,

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT t.id              AS \"id!: Uuid\",\n               t.key             AS \"key!: String\",\n               t.project_id      AS \"project_id!: Uuid\",\n               p.key             AS \"project_key!: String\",\n               t.board_id        AS \"board_id!: Uuid\",\n               t.column_id       AS \"column_id!: Uuid\",\n               t.title           AS \"title!: String\",\n               t.description     AS \"description!: String\",\n               t.type            AS \"type!: String\",\n               t.priority        AS \"priority!: String\",\n               t.status          AS \"status!: String\",\n               t.assignee_id,\n               t.reporter_id,\n               t.parent_task_id,\n               t.epic_id,\n               t.sprint_id,\n               t.estimate_minutes,\n               t.story_points,\n               t.due_date,\n               t.labels          AS \"labels!: Vec<String>\",\n               t.order_in_column AS \"order_in_column!: f64\",\n               t.created_at      AS \"created_at!: DateTime<Utc>\",\n               t.updated_at      AS \"updated_at!: DateTime<Utc>\",\n               t.completed_at,\n               -- Live subtasks under this task — the badge every list shows.\n               (SELECT count(*) FROM tasks c\n                 WHERE c.parent_task_id = t.id AND c.deleted_at IS NULL)\n                                 AS \"subtask_count!: i64\"\n        FROM   tasks t\n        JOIN   projects p ON p.id = t.project_id\n        WHERE  t.project_id = $1\n          AND  t.deleted_at IS NULL\n          -- Subtasks live under their parent (SUBTASKS panel), not as their own\n          -- top-level cards. Excluding them keeps the board + column counts honest.\n          AND  t.parent_task_id IS NULL\n          AND  ($2::uuid  IS NULL OR t.assignee_id = $2)\n          AND  ($3::text  IS NULL OR t.status   = $3)\n          AND  ($4::text  IS NULL OR t.priority = $4)\n          AND  ($5::text  IS NULL OR t.type     = $5)\n          AND  ($6::text[] IS NULL OR t.labels @> $6)\n          -- Board scope (F10): when a sprint is selected, show only its tasks.\n          AND  ($7::uuid  IS NULL OR t.sprint_id = $7)\n        ORDER  BY t.column_id, t.order_in_column ASC\n        ",
+  "query": "\n        SELECT t.id              AS \"id!: Uuid\",\n               t.key             AS \"key!: String\",\n               t.project_id      AS \"project_id!: Uuid\",\n               p.key             AS \"project_key!: String\",\n               t.board_id        AS \"board_id!: Uuid\",\n               t.column_id       AS \"column_id!: Uuid\",\n               t.title           AS \"title!: String\",\n               t.description     AS \"description!: String\",\n               t.type            AS \"type!: String\",\n               t.priority        AS \"priority!: String\",\n               t.status          AS \"status!: String\",\n               t.assignee_id,\n               t.reporter_id,\n               t.parent_task_id,\n               t.epic_id,\n               t.sprint_id,\n               t.estimate_minutes,\n               t.story_points,\n               t.due_date,\n               t.labels          AS \"labels!: Vec<String>\",\n               t.order_in_column AS \"order_in_column!: f64\",\n               t.created_at      AS \"created_at!: DateTime<Utc>\",\n               t.updated_at      AS \"updated_at!: DateTime<Utc>\",\n               t.completed_at,\n               t.is_agent        AS \"is_agent!: bool\",\n               t.external_ref,\n               t.agent_meta      AS \"agent_meta!: serde_json::Value\",\n               -- Live subtasks under this task — the badge every list shows.\n               (SELECT count(*) FROM tasks c\n                 WHERE c.parent_task_id = t.id AND c.deleted_at IS NULL)\n                                 AS \"subtask_count!: i64\"\n        FROM   tasks t\n        JOIN   projects p ON p.id = t.project_id\n        WHERE  t.project_id = $1\n          AND  t.deleted_at IS NULL\n          -- Subtasks live under their parent (SUBTASKS panel), not as their own\n          -- top-level cards. Excluding them keeps the board + column counts honest.\n          AND  t.parent_task_id IS NULL\n          AND  ($2::uuid  IS NULL OR t.assignee_id = $2)\n          AND  ($3::text  IS NULL OR t.status   = $3)\n          AND  ($4::text  IS NULL OR t.priority = $4)\n          AND  ($5::text  IS NULL OR t.type     = $5)\n          AND  ($6::text[] IS NULL OR t.labels @> $6)\n          -- Board scope (F10): when a sprint is selected, show only its tasks.\n          AND  ($7::uuid  IS NULL OR t.sprint_id = $7)\n          -- One board at a time: the team's by default, the agent's on request.\n          AND  t.is_agent = $8\n        ORDER  BY t.column_id, t.order_in_column ASC\n        ",
   "describe": {
     "columns": [
       {
@@ -125,6 +125,21 @@
       },
       {
         "ordinal": 24,
+        "name": "is_agent!: bool",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 25,
+        "name": "external_ref",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 26,
+        "name": "agent_meta!: serde_json::Value",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 27,
         "name": "subtask_count!: i64",
         "type_info": "Int8"
       }
@@ -137,7 +152,8 @@
         "Text",
         "Text",
         "TextArray",
-        "Uuid"
+        "Uuid",
+        "Bool"
       ]
     },
     "nullable": [
@@ -165,8 +181,11 @@
       false,
       false,
       true,
+      false,
+      true,
+      false,
       null
     ]
   },
-  "hash": "c6c15edc78ebf95ac8763c5d54e6a3ac4bc58600efda1192121a78c412333db9"
+  "hash": "0f34090e29929443023d4d221a9c3fa334d5acd452ee91aebcaa776f4e8707ff"
 }

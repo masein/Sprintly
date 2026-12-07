@@ -350,6 +350,8 @@ pub async fn backlog(db: &PgPool, project_id: Uuid) -> AppResult<Vec<BacklogItem
                     WHERE c.parent_task_id = t.id AND c.deleted_at IS NULL) AS subtask_count
            FROM tasks t
            WHERE t.project_id = $1 AND t.sprint_id IS NULL AND t.deleted_at IS NULL
+             -- The agent's roadmap is not the team's backlog.
+             AND NOT t.is_agent
              AND t.status <> 'done'
              -- Subtasks belong to their parent, not the top-level backlog.
              AND t.parent_task_id IS NULL

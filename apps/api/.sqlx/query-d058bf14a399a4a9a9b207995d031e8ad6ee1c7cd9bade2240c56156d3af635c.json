@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id          AS \"id!: Uuid\",\n               project_id  AS \"project_id!: Uuid\",\n               name        AS \"name!: String\",\n               type        AS \"type!: String\",\n               is_default  AS \"is_default!: bool\",\n               created_at  AS \"created_at!: DateTime<Utc>\"\n        FROM   boards\n        WHERE  id = $1 AND deleted_at IS NULL\n        ",
+  "query": "\n        SELECT id          AS \"id!: Uuid\",\n               project_id  AS \"project_id!: Uuid\",\n               name        AS \"name!: String\",\n               type        AS \"type!: String\",\n               is_default  AS \"is_default!: bool\",\n               kind        AS \"kind!: String\",\n               created_at  AS \"created_at!: DateTime<Utc>\"\n        FROM   boards\n        WHERE  id = $1 AND deleted_at IS NULL\n        ",
   "describe": {
     "columns": [
       {
@@ -30,6 +30,11 @@
       },
       {
         "ordinal": 5,
+        "name": "kind!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
         "name": "created_at!: DateTime<Utc>",
         "type_info": "Timestamptz"
       }
@@ -45,8 +50,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "fc2aff6b6fd3cfe04b80c2c68430e01e08e77fabe6fa895067b6efeffc76fe80"
+  "hash": "d058bf14a399a4a9a9b207995d031e8ad6ee1c7cd9bade2240c56156d3af635c"
 }

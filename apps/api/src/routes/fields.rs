@@ -217,6 +217,9 @@ async fn resolve_task(
     if !can(&user.as_actor(), action, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    if matches!(action, Action::EditTask) {
+        crate::domain::agent_board::forbid_task_key(&state.db, project_id, task_key).await?;
+    }
     let task_id: Uuid = sqlx::query_scalar(
         r#"SELECT id FROM tasks WHERE key = $1 AND project_id = $2 AND deleted_at IS NULL"#,
     )

@@ -81,6 +81,13 @@ pub struct TaskDto {
     /// badge, so it rides along here rather than costing a second request per
     /// card (QA report 5).
     pub subtask_count: i64,
+    /// True for a card on the agent board: read-only for people, written by
+    /// the agent's sync.
+    pub is_agent: bool,
+    /// The source system's own id — the agent's `M14.T3`, or a Jira key.
+    pub external_ref: Option<String>,
+    /// Agent-side detail with no column of its own (reopened, verify note).
+    pub agent_meta: serde_json::Value,
 }
 
 #[derive(Debug, Deserialize, Validate)]
@@ -157,6 +164,9 @@ pub struct ListTasksQuery {
     ///   "active"          → the active sprint's tasks (falls back to all if none)
     ///   "<uuid>"          → a specific sprint's tasks
     pub sprint: Option<String>,
+    /// Which board's cards: omitted | "human" → the team's; "agent" → the
+    /// agent board's. Never both — they are different surfaces.
+    pub board: Option<String>,
 }
 
 // ─── handlers ───────────────────────────────────────────────────────────────
@@ -260,6 +270,7 @@ async fn create_task(
                 "parent task does not belong to this project".into(),
             ));
         }
+        crate::domain::agent_board::forbid_task(&mut *tx, parent_id).await?;
     }
 
     // Resolve the destination column. If unspecified, first column of the
@@ -282,6 +293,8 @@ async fn create_task(
             .ok_or(AppError::BadRequest(
                 "column does not belong to this project".into(),
             ))?;
+            // People file tasks on their own board, not the agent's.
+            crate::domain::agent_board::forbid_board(&mut *tx, row.board_id).await?;
             (row.board_id, col_id)
         }
         None => {
@@ -469,6 +482,11 @@ async fn list_tasks(
     //   label:<text>           (multiple allowed; all must match)
     //   field:<name>=<value>   (custom field; multiple allowed; all must match)
     let filter = parse_filter(q.filter.as_deref(), user.id);
+    let agent_board = match q.board.as_deref() {
+        None | Some("human") => false,
+        Some("agent") => true,
+        Some(_) => return Err(AppError::Validation("invalid board".into())),
+    };
 
     // Custom-field predicates resolve to a task-id set up front (values live
     // in task_field_values, not on the task row).
@@ -520,6 +538,9 @@ async fn list_tasks(
                t.created_at      AS "created_at!: DateTime<Utc>",
                t.updated_at      AS "updated_at!: DateTime<Utc>",
                t.completed_at,
+               t.is_agent        AS "is_agent!: bool",
+               t.external_ref,
+               t.agent_meta      AS "agent_meta!: serde_json::Value",
                -- Live subtasks under this task — the badge every list shows.
                (SELECT count(*) FROM tasks c
                  WHERE c.parent_task_id = t.id AND c.deleted_at IS NULL)
@@ -538,6 +559,8 @@ async fn list_tasks(
           AND  ($6::text[] IS NULL OR t.labels @> $6)
           -- Board scope (F10): when a sprint is selected, show only its tasks.
           AND  ($7::uuid  IS NULL OR t.sprint_id = $7)
+          -- One board at a time: the team's by default, the agent's on request.
+          AND  t.is_agent = $8
         ORDER  BY t.column_id, t.order_in_column ASC
         "#,
         ctx.id,
@@ -546,7 +569,8 @@ async fn list_tasks(
         filter.priority,
         filter.r#type,
         filter.labels.as_deref(),
-        scope_sprint
+        scope_sprint,
+        agent_board
     )
     .fetch_all(&state.db)
     .await?;
@@ -582,6 +606,9 @@ async fn list_tasks(
             updated_at: r.updated_at,
             completed_at: r.completed_at,
             subtask_count: r.subtask_count,
+            is_agent: r.is_agent,
+            external_ref: r.external_ref,
+            agent_meta: r.agent_meta,
         })
         .collect();
     Ok(Json(serde_json::json!({ "items": items })))
@@ -614,6 +641,7 @@ async fn edit_task(
     if !can(&user.as_actor(), Action::EditTask, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_task_key(&state.db, project_id, &task_key).await?;
     if let Some(t) = req.r#type.as_deref() {
         if !matches!(t, "feature" | "bug" | "chore" | "spike" | "incident") {
             return Err(AppError::BadRequest("type invalid".into()));
@@ -778,6 +806,7 @@ async fn delete_task(
     if !can(&user.as_actor(), Action::EditProject, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_task_key(&state.db, project_id, &task_key).await?;
     let task_id: Uuid = sqlx::query_scalar(
         r#"SELECT id FROM tasks WHERE key = $1 AND project_id = $2 AND deleted_at IS NULL"#,
     )
@@ -830,6 +859,7 @@ async fn restore_task(
     if !can(&user.as_actor(), Action::EditProject, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_task_key(&state.db, project_id, &task_key).await?;
     let row: Option<(Uuid, Uuid)> = sqlx::query_as(
         r#"
         UPDATE tasks
@@ -874,6 +904,7 @@ async fn move_task(
     if !can(&user.as_actor(), Action::EditTask, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
+    crate::domain::agent_board::forbid_task_key(&state.db, project_id, &task_key).await?;
 
     let task = sqlx::query!(
         r#"
@@ -912,6 +943,7 @@ async fn move_task(
             "cannot move tasks across projects".into(),
         ));
     }
+    crate::domain::agent_board::forbid_board(&state.db, dest.board_id).await?;
 
     let new_order = task_domain::resolve_position(
         &state.db,
@@ -1031,6 +1063,9 @@ async fn fetch_task(db: &PgPool, task_key: &str, project_id: Uuid) -> AppResult<
                t.created_at      AS "created_at!: DateTime<Utc>",
                t.updated_at      AS "updated_at!: DateTime<Utc>",
                t.completed_at,
+               t.is_agent        AS "is_agent!: bool",
+               t.external_ref,
+               t.agent_meta      AS "agent_meta!: serde_json::Value",
                -- Live subtasks under this task — the badge every list shows.
                (SELECT count(*) FROM tasks c
                  WHERE c.parent_task_id = t.id AND c.deleted_at IS NULL)
@@ -1072,6 +1107,9 @@ async fn fetch_task(db: &PgPool, task_key: &str, project_id: Uuid) -> AppResult<
         updated_at: r.updated_at,
         completed_at: r.completed_at,
         subtask_count: r.subtask_count,
+        is_agent: r.is_agent,
+        external_ref: r.external_ref,
+        agent_meta: r.agent_meta,
     })
 }
 
