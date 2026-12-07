@@ -1,5 +1,9 @@
 //! The project's agent (F19-B): its key, and the agent's own view of itself.
 //!
+//! For anyone who can see the project:
+//!   GET    /projects/:key/agent        — is it there, what is it doing, how far
+//!   GET    /projects/:key/agent/report — completed · in progress · remaining
+//!
 //! For leads, with an interactive session:
 //!   GET    /projects/:key/agent/key — is there an agent, does it hold a key
 //!   POST   /projects/:key/agent/key — { name? } → issue or rotate; key shown once
@@ -21,6 +25,7 @@ use serde::Deserialize;
 
 use crate::{
     domain::{
+        agent_status,
         agent_sync::{self, Heartbeat, Snapshot},
         agents::{self, AgentIdentity},
         permissions::{can, Action},
@@ -36,6 +41,8 @@ use crate::{
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/projects/:key/agent", get(status))
+        .route("/projects/:key/agent/report", get(report))
         .route(
             "/projects/:key/agent/key",
             get(key_status).post(issue_key).delete(revoke_key),
@@ -60,6 +67,51 @@ async fn lead_ctx(
         return Err(AppError::Forbidden);
     }
     Ok(ctx)
+}
+
+/// Whoever can see the project can see its agent. `can_manage` tells the page
+/// whether to offer the key controls; the key routes check for themselves.
+async fn status(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(key): Path<String>,
+) -> AppResult<impl IntoResponse> {
+    let ctx = project_ctx::load_by_key(&state.db, &key, user.id).await?;
+    if !can(&user.as_actor(), Action::ViewProject, ctx.as_resource()) {
+        return Err(AppError::Forbidden);
+    }
+    let can_manage = can(&user.as_actor(), Action::EditProject, ctx.as_resource());
+    let agent = agent_status::load(&state.db, ctx.id, agents::stale_after_s()).await?;
+    Ok(Json(serde_json::json!({
+        "configured": agent.is_some(),
+        "can_manage": can_manage,
+        "agent": agent,
+    })))
+}
+
+/// The three-section report. Built from the board every time it is asked for;
+/// nothing is stored.
+async fn report(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(key): Path<String>,
+) -> AppResult<impl IntoResponse> {
+    let ctx = project_ctx::load_by_key(&state.db, &key, user.id).await?;
+    if !can(&user.as_actor(), Action::ViewProject, ctx.as_resource()) {
+        return Err(AppError::Forbidden);
+    }
+    let agent = agent_status::load(&state.db, ctx.id, agents::stale_after_s())
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let tasks = match agent_status::focus(&agent.workstreams) {
+        Some(w) => agent_status::tasks_of(&state.db, w.id).await?,
+        None => Vec::new(),
+    };
+    Ok(Json(agent_status::compose(
+        &agent,
+        &tasks,
+        chrono::Utc::now(),
+    )))
 }
 
 async fn key_status(
