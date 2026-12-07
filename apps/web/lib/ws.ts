@@ -135,8 +135,8 @@ function scheduleReconnect(qc: QueryClient) {
 }
 
 // Map server events to query-cache invalidations. The actual UI re-fetches
-// only what's relevant; everything else just no-ops.
-function routeToQueryCache(e: ServerEvent, qc: QueryClient) {
+// only what's relevant; everything else just no-ops. Exported for its test.
+export function routeToQueryCache(e: ServerEvent, qc: QueryClient) {
   switch (e.event) {
     case "task_created":
     case "task_updated":

@@ -1,5 +1,20 @@
-import { describe, expect, it } from "vitest";
-import { ago, agentHeadline, envLines, shortRef, type Agent } from "./agent";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ago,
+  agentHeadline,
+  envLines,
+  getAgentKey,
+  issueAgentKey,
+  revokeAgentKey,
+  shortRef,
+  type Agent,
+} from "./agent";
+import { api } from "./api";
+
+// The key endpoints are thin wrappers over the API client: mock it and check
+// what they ask for and how they unwrap the answer.
+vi.mock("./api", () => ({ api: vi.fn() }));
+const apiMock = vi.mocked(api);
 
 const loop = (over: Partial<Agent["loop"]> = {}): Agent["loop"] => ({
   status: "running",
@@ -42,6 +57,10 @@ describe("agentHeadline", () => {
       agentHeadline({ liveness: "live", loop: loop({ status: "blocked", questions: questions.slice(0, 1), milestone: null, stage: null }) }),
     ).toBe("blocked on 1 question");
   });
+  it("repeats a status it has no words for, rather than dropping it", () => {
+    const status = "thinking" as Agent["loop"]["status"];
+    expect(agentHeadline({ liveness: "live", loop: loop({ status }) })).toBe("thinking · M14 · build");
+  });
   it("has nothing to say before the first report", () => {
     expect(agentHeadline({ liveness: "never", loop: loop({ status: null }) })).toBe("waiting for the first report");
   });
@@ -61,5 +80,32 @@ describe("envLines", () => {
     expect(envLines("https://sprintly.example", "sla_abc")).toBe(
       "SPRINTLY_URL=https://sprintly.example\nSPRINTLY_TOKEN=sla_abc\n",
     );
+  });
+});
+
+describe("the key endpoints", () => {
+  beforeEach(() => apiMock.mockReset());
+
+  it("reads the key's status and unwraps it", async () => {
+    apiMock.mockResolvedValueOnce({ agent: null });
+    expect(await getAgentKey("A/B")).toBeNull();
+    expect(apiMock).toHaveBeenCalledWith("/projects/A%2FB/agent/key");
+  });
+
+  it("issues or rotates with a POST, naming the agent only when asked", async () => {
+    apiMock.mockResolvedValue({ agent: { name: "autoloop" }, key: "sla_x" });
+    await issueAgentKey("PRJ", "autoloop");
+    expect(apiMock).toHaveBeenLastCalledWith("/projects/PRJ/agent/key", {
+      method: "POST",
+      body: { name: "autoloop" },
+    });
+    await issueAgentKey("PRJ");
+    expect(apiMock).toHaveBeenLastCalledWith("/projects/PRJ/agent/key", { method: "POST", body: {} });
+  });
+
+  it("revokes with a DELETE", async () => {
+    apiMock.mockResolvedValueOnce(undefined);
+    await revokeAgentKey("PRJ");
+    expect(apiMock).toHaveBeenCalledWith("/projects/PRJ/agent/key", { method: "DELETE" });
   });
 });
