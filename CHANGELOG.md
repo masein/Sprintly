@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-09
+
 ### Added
 
 - **Agent chip and report (F19-F)** — when a project has an agent key, the team's board carries a chip at the right of its view bar: the agent's name, live / stale / not seen yet, and what its loop last said (`running · M14 · build`, `blocked on 2 questions`). Projects without an agent see nothing new. The chip opens a panel with **generate report**: completed · in progress · remaining, read off the agent board by fixed rules, with **copy as markdown** and a link to the workstreams page. The same panel is behind a **report** button on the workstreams page.
@@ -224,4 +226,6 @@ green required CI.
 - Architecture decisions are recorded in `docs/adr/`: ADR 0001 (git provider abstraction), ADR 0002 (chat webhook adapters), and ADR 0003 (OIDC external-IdP boundary).
 - Known advisory: the non-blocking `audit` job reports pre-existing transitive RUSTSEC advisories (idna / rsa / proc-macro-error). No required check is affected.
 
+[Unreleased]: https://github.com/masein/Sprintly/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/masein/Sprintly/releases/tag/v1.1.0
 [1.0.0]: https://github.com/masein/Sprintly/releases/tag/v1.0.0
