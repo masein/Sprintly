@@ -11,6 +11,12 @@
 //!
 //! Always scoped by `accessible_project_ids` so non-members never see hits
 //! they shouldn't.
+//!
+//! `for_sprint=<sprint id>` narrows the task hits to what could be added to
+//! that sprint: tasks of the sprint's own project that are not in it yet.
+//! Agent tasks are left out — they cannot be in a sprint. The sprint page's
+//! add-task field uses it; without it the field offered tasks from every
+//! project, and picking one from another project could only fail.
 
 use axum::{
     extract::{Query, State},
@@ -38,6 +44,8 @@ pub fn router() -> Router<AppState> {
 pub struct SearchQuery {
     pub q: String,
     pub limit: Option<i64>,
+    /// Only tasks that could be added to this sprint.
+    pub for_sprint: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize)]
@@ -93,7 +101,58 @@ async fn search(
 
     let accessible = accessible_project_ids(&state.db, &user).await?;
 
-    let tasks = if accessible.is_empty() {
+    let tasks = if let Some(sprint_id) = q.for_sprint {
+        // A sprint in a project the caller cannot see is not there at all.
+        let project_id: Uuid = sqlx::query_scalar(
+            r#"SELECT s.project_id
+               FROM   sprints s
+               JOIN   projects p ON p.id = s.project_id
+               WHERE  s.id = $1 AND p.deleted_at IS NULL"#,
+        )
+        .bind(sprint_id)
+        .fetch_optional(&state.db)
+        .await?
+        .filter(|id| accessible.contains(id))
+        .ok_or(AppError::NotFound)?;
+
+        // Same ranking as the open search below.
+        sqlx::query_as::<_, (String, String, String, String, String, String)>(
+            r#"
+            SELECT t.key, p.key, t.title, t.status, t.priority, t.type
+            FROM   tasks t
+            JOIN   projects p ON p.id = t.project_id
+            WHERE  t.project_id = $1
+              AND  t.deleted_at IS NULL
+              AND  NOT t.is_agent
+              AND  t.sprint_id IS DISTINCT FROM $4
+              AND  (t.search_tsv @@ plainto_tsquery('english', $2)
+                    OR t.title % $2)
+            ORDER BY
+                COALESCE(ts_rank(t.search_tsv, plainto_tsquery('english', $2)), 0) DESC,
+                similarity(t.title, $2) DESC,
+                t.updated_at DESC
+            LIMIT $3
+            "#,
+        )
+        .bind(project_id)
+        .bind(raw)
+        .bind(limit)
+        .bind(sprint_id)
+        .fetch_all(&state.db)
+        .await?
+        .into_iter()
+        .map(
+            |(key, project_key, title, status, priority, r#type)| SearchTaskHit {
+                key,
+                project_key,
+                title,
+                status,
+                priority,
+                r#type,
+            },
+        )
+        .collect()
+    } else if accessible.is_empty() {
         Vec::new()
     } else {
         // tsvector first; ties broken by trigram similarity so typos still

@@ -22,5 +22,11 @@ export type MyTask = {
   updated_at: string;
 };
 
+/** Tasks that could be added to a sprint: its own project's, not in it yet. */
+export const searchSprintCandidates = (sprintId: string, q: string, limit = 8) =>
+  api<SearchHits>(
+    `/search?q=${encodeURIComponent(q)}&limit=${limit}&for_sprint=${encodeURIComponent(sprintId)}`,
+  ).then((r) => r.tasks);
+
 export const myTasks = () =>
   api<{ items: MyTask[] }>("/me/tasks").then((r) => r.items);
