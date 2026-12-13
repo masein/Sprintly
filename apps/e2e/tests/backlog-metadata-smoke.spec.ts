@@ -83,7 +83,12 @@ test.describe("backlog metadata", () => {
 
     await theirs.getByLabel(`assignee of ${key}-2`).click();
     await page.getByLabel("search assignee").fill(handle);
-    await page.getByRole("option", { name: new RegExp(handle) }).first().click();
+    // The picker's own list — the page's assignee *filter* has an option with
+    // the same handle.
+    await page
+      .getByRole("listbox", { name: "assignee options" })
+      .getByRole("option", { name: new RegExp(handle) })
+      .click();
     await expect(theirs.getByLabel(`assignee of ${key}-2`)).toContainText(handle);
 
     await page.reload();
