@@ -1,8 +1,10 @@
 //! Retro endpoints.
 //!
 //!   GET    /sprints/:id/retro                     — full retro snapshot
-//!   POST   /retros/:id/notes                      — create note (anonymous?)
-//!   PATCH  /retro-notes/:id                       — edit own note (or admin)
+//!   POST   /retros/:id/notes                      — create note (anonymous?);
+//!                                                   notifies who it @mentions
+//!   PATCH  /retro-notes/:id                       — edit own note (or admin);
+//!                                                   notifies newly @mentioned
 //!   DELETE /retro-notes/:id                       — soft delete (own / admin)
 //!   POST   /retro-notes/:id/vote                  — vote (idempotent)
 //!   DELETE /retro-notes/:id/vote                  — unvote
@@ -30,6 +32,7 @@ use validator::Validate;
 
 use crate::{
     domain::{
+        notifications as notif,
         permissions::{can, Action, Role as GlobalRole},
         projects as project_ctx, sprints as sprint_domain, tasks as task_domain,
     },
@@ -228,6 +231,16 @@ async fn create_note(
     .bind(anonymous)
     .execute(&state.db)
     .await?;
+    notif::notify_retro_mentions(
+        &state.db,
+        &state.redis,
+        sprint_id,
+        user.id,
+        anonymous,
+        &notif::parse_mentions(&req.body),
+        &req.body,
+    )
+    .await;
     Ok(StatusCode::CREATED)
 }
 
@@ -271,11 +284,33 @@ async fn edit_note(
     if !is_author && !is_admin {
         return Err(AppError::Forbidden);
     }
+    // What the note said, and whose retro it is — for the mentions below.
+    let (old_body, sprint_id): (String, Uuid) = sqlx::query_as(
+        r#"SELECT n.body, r.sprint_id
+           FROM   retro_notes n JOIN sprint_retros r ON r.id = n.retro_id
+           WHERE  n.id = $1"#,
+    )
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
     sqlx::query("UPDATE retro_notes SET body = $1 WHERE id = $2")
         .bind(&req.body)
         .bind(id)
         .execute(&state.db)
         .await?;
+    // Only the people the edit adds: whoever the note already named has
+    // heard. An admin fixing someone's note is the actor, but an anonymous
+    // note stays anonymous in the inbox whoever edits it.
+    notif::notify_retro_mentions(
+        &state.db,
+        &state.redis,
+        sprint_id,
+        user.id,
+        row.anonymous,
+        &notif::new_mentions(&old_body, &req.body),
+        &req.body,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
