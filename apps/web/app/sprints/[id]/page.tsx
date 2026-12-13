@@ -41,7 +41,7 @@ import {
   type SprintTask,
 } from "@/lib/sprints";
 import { listBacklog } from "@/lib/templates";
-import { search } from "@/lib/search";
+import { searchSprintCandidates } from "@/lib/search";
 import { createTask } from "@/lib/tasks";
 import { getProject } from "@/lib/projects";
 import { me } from "@/lib/auth-bundle";
@@ -92,8 +92,7 @@ export default function SprintDetailPage() {
   });
 
   // Search over the sprint's tasks and the backlog panel at once — both lists
-  // are already loaded, so this is instant. (Named taskQuery, not `search`:
-  // lib/search's `search()` is already in scope here for the task typeahead.)
+  // are already loaded, so this is instant.
   const [taskQuery, setTaskQuery] = useState("");
 
   const invalidateLists = () => {
@@ -824,18 +823,21 @@ function AddTaskRow({
   const [highlight, setHighlight] = useState(0);
   const [cue, setCue] = useState<{ msg: string; ok: boolean } | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const qc = useQueryClient();
 
   // Commit-message style: only the first line is the title (and the search
   // term); anything under it becomes the new task's description.
   const split = splitCommitMessage(q);
   const trimmed = split.title;
   const hitsQ = useQuery({
-    queryKey: ["sprint-task-search", trimmed],
-    queryFn: () => search(trimmed, 6),
+    // Only this sprint's project, and only what isn't in the sprint yet: a hit
+    // from another project could not be added, and hid the "create" row.
+    queryKey: ["sprint-task-search", sprintId, trimmed],
+    queryFn: () => searchSprintCandidates(sprintId, trimmed, 6),
     enabled: trimmed.length >= 2,
     staleTime: 5_000,
   });
-  const hits = hitsQ.data?.tasks ?? [];
+  const hits = hitsQ.data ?? [];
   const searched = trimmed.length >= 2 && !hitsQ.isFetching;
   // Offer "create" unless the query is an exact title match of an existing task.
   const exact = hits.some((t) => t.title.trim().toLowerCase() === trimmed.toLowerCase());
@@ -849,6 +851,8 @@ function AddTaskRow({
 
   function afterAdd(msg: string) {
     onAdded();
+    // What was just added is no longer a candidate.
+    void qc.invalidateQueries({ queryKey: ["sprint-task-search", sprintId] });
     setQ("");
     setHighlight(0);
     flash(msg, true);

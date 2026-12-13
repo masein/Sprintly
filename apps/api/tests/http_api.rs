@@ -5070,3 +5070,114 @@ async fn cors_is_dev_only(pool: PgPool) {
         "prod grants no cross-origin access"
     );
 }
+
+// ── Sprint add-task suggestions (QA report 7) ───────────────────────────────
+
+fn task_hit_keys(body: &Value) -> Vec<String> {
+    body["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["key"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// The sprint page's add-task field offered tasks from every project the
+/// user could see. One from another project could not be added, and its
+/// title matching what was typed hid the "create" row.
+#[sqlx::test(migrations = "./migrations")]
+async fn search_for_a_sprint_offers_only_what_can_be_added_to_it(pool: PgPool) {
+    let app = app(pool.clone());
+    let (token, _) = register(&app, "sprintsearch").await;
+    make_project(&app, &token, "NCP").await;
+    make_project(&app, &token, "CCTV").await;
+    let here = make_task_http(&app, &token, "NCP", "create database tables").await;
+    let already_in = make_task_http(&app, &token, "NCP", "create database indexes").await;
+    let elsewhere = make_task_http(&app, &token, "CCTV", "create database tables").await;
+    let sprint = make_sprint(&app, &token, "NCP", "NCP Sprint 1").await;
+    let (status, _) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/sprints/{sprint}/tasks/{already_in}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // The open search still crosses projects.
+    let (status, body) = send(
+        &app,
+        "GET",
+        "/api/v1/search?q=create%20database",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let all = task_hit_keys(&body);
+    for key in [&here, &already_in, &elsewhere] {
+        assert!(all.contains(key), "{key} missing from {all:?}");
+    }
+
+    // For the sprint: its own project's tasks, minus the one already in it.
+    let (status, body) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/search?q=create%20database&for_sprint={sprint}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(task_hit_keys(&body), vec![here.clone()]);
+
+    // An agent task cannot be in a sprint, so it is not offered either.
+    sqlx::query("UPDATE tasks SET is_agent = true WHERE key = $1")
+        .bind(&here)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, body) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/search?q=create%20database&for_sprint={sprint}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(task_hit_keys(&body), Vec::<String>::new());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn search_for_a_sprint_the_caller_cannot_see_is_not_found(pool: PgPool) {
+    let app = app(pool.clone());
+    let (owner, _) = register(&app, "sprintowner").await;
+    let (outsider, _) = register(&app, "sprintoutsider").await;
+    make_project(&app, &owner, "PRV").await;
+    make_task_http(&app, &owner, "PRV", "secret plan").await;
+    let sprint = make_sprint(&app, &owner, "PRV", "Sprint 1").await;
+
+    let (status, body) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/search?q=secret&for_sprint={sprint}"),
+        Some(&outsider),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
+
+    let (status, _) = send(
+        &app,
+        "GET",
+        &format!(
+            "/api/v1/search?q=secret&for_sprint={}",
+            uuid::Uuid::now_v7()
+        ),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

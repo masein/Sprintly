@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Adding a task to a sprint offers that project's tasks only** — the sprint page's `add tasks` field searched every project you could see. Picking a hit from another project answered "Not found. This page is in a different branch.", and when its title matched what you had typed, the `create` row was hidden too, so the task could neither be added nor created. The field now offers only tasks of the sprint's own project that are not in the sprint yet (agent tasks, which cannot be in a sprint, are left out); anything else you type is created as a new task there. `GET /search` takes `for_sprint=<sprint id>` for this; without it the search is unchanged (QA report 7).
+
 ### Security
 
 - **`lettre` 0.11.26 — RUSTSEC-2026-0665, -0666, -0668, -0669** — four advisories published on 2026-12-09 against the mail library (SMTP command injection through line breaks in command arguments, header injection through CR/LF in custom header names, a path traversal in `FileTransport::read`, and a quadratic line-ending conversion). The lockfile moves `lettre` 0.11.25 → 0.11.26 and `email-encoding` 0.4.3 → 0.4.4; no code changes.
