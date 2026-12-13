@@ -8,7 +8,8 @@
 //!   PATCH  /projects/:key                     — edit (lead only).
 //!   POST   /projects/:key/archive             — archive (lead only).
 //!   POST   /projects/:key/unarchive           — restore (lead only).
-//!   DELETE /projects/:key  { confirm: "<KEY>" } — soft-delete (lead only).
+//!   DELETE /projects/:key  { confirm }        — soft-delete (lead only); `confirm`
+//!                                             is the project's name, or DELETE.
 //!   GET    /admin/deleted-projects             — what's been deleted (admins).
 //!   POST   /admin/deleted-projects/:id/restore — bring one back (admins).
 //!
@@ -456,9 +457,18 @@ async fn unarchive(
 
 #[derive(Debug, Deserialize)]
 pub struct DeleteProjectReq {
-    /// Must be the project's key, typed out. The API checks it too, so a
+    /// What the person typed to confirm: the project's exact name, or the
+    /// word `DELETE` (QA report 7). The project's key is accepted too — it was
+    /// the only form before. The API checks it as well as the dialog, so a
     /// stray script or a mis-aimed curl can't delete a project by accident.
     pub confirm: String,
+}
+
+/// Whether what was typed confirms deleting this project. Exact on purpose:
+/// `delete`, or the name in another case, is not a confirmation.
+fn delete_confirmed(typed: &str, name: &str, key: &str) -> bool {
+    let typed = typed.trim();
+    typed == "DELETE" || typed == name.trim() || typed == key
 }
 
 /// Delete a project (QA report 6: "a safe project deletion workflow").
@@ -483,10 +493,13 @@ async fn delete_project(
     if !can(&user.as_actor(), Action::DeleteProject, ctx.as_resource()) {
         return Err(AppError::Forbidden);
     }
-    if req.confirm.trim() != ctx.key {
+    let name: String = sqlx::query_scalar("SELECT name FROM projects WHERE id = $1")
+        .bind(ctx.id)
+        .fetch_one(&state.db)
+        .await?;
+    if !delete_confirmed(&req.confirm, &name, &ctx.key) {
         return Err(AppError::BadRequest(format!(
-            "type the project key, {}, to confirm",
-            ctx.key
+            "type the project name, {name}, or DELETE to confirm"
         )));
     }
 

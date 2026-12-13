@@ -1,8 +1,7 @@
-// Project deletion: the API soft-deletes a project only when the key is typed
-// back as confirmation, and a global admin can restore it. The project page
-// offers no delete button — review of the QA 6 screenshots: what was wanted
-// was undo for deleted *tasks* (board-delete-undo-live), not a red button on
-// every board header.
+// Project deletion: the API soft-deletes a project only when the confirmation
+// is typed back, and a global admin can restore it. Archive and delete live
+// behind the project's "…" menu; delete opens a dialog that wants the exact
+// project name, or the word DELETE (QA report 7).
 //
 // Pre-reqs: dev stack up (`just up`) + `just seed` (demo@sprintly.local /
 // sprintly is the seeded global admin), SPRINTLY_OPEN_SIGNUP=true.
@@ -23,7 +22,7 @@ async function csrf(page: Page): Promise<string> {
 }
 
 test.describe("project deletion", () => {
-  test("no delete on the board header; the API wants the key; an admin can bring it back", async ({ page, browser }) => {
+  test("archive and delete from the menu; the API wants a confirmation; an admin can bring it back", async ({ page, browser }) => {
     const handle = `e2e${rand()}`;
     const key = `PD${rand().slice(0, 3).toUpperCase()}`;
 
@@ -47,12 +46,41 @@ test.describe("project deletion", () => {
     await page.getByRole("button", { name: /^add$/ }).click();
     await expect(page.getByText("survive the purge")).toBeVisible();
 
-    await test.step("the project header offers archive, not delete", async () => {
-      await expect(page.getByRole("button", { name: /^archive$/ })).toBeVisible();
-      await expect(page.getByRole("button", { name: /^delete$/ })).toHaveCount(0);
+    await test.step("archive and delete are behind the project's menu", async () => {
+      await page.getByRole("button", { name: "Doomed — project actions" }).click();
+      const menu = page.getByRole("menu");
+      await expect(menu.getByRole("menuitem", { name: "Archive project" })).toBeVisible();
+      await menu.getByRole("menuitem", { name: "Delete project" }).click();
+      const dialog = page.getByRole("dialog", { name: "delete Doomed" });
+      const confirm = dialog.getByRole("button", { name: /delete project/ });
+      await expect(confirm).toBeDisabled();
+      const field = dialog.getByLabel("type the project name or DELETE to confirm");
+      await field.fill("doomed");
+      await expect(confirm).toBeDisabled();
+      await field.fill("Doomed");
+      await expect(confirm).toBeEnabled();
+      await field.fill("DELETE");
+      await expect(confirm).toBeEnabled();
+      // Not this time: the API step below does the deleting.
+      await dialog.getByRole("button", { name: "cancel" }).click();
+      await expect(dialog).toHaveCount(0);
     });
 
-    await test.step("the API deletes only with the key typed back", async () => {
+    await test.step("an archived project moves to its own section, and comes back", async () => {
+      await page.getByRole("button", { name: "Doomed — project actions" }).click();
+      await page.getByRole("menuitem", { name: "Archive project" }).click();
+      await page.goto("/projects");
+      const archived = page.getByRole("region", { name: "archived projects" });
+      await expect(archived.getByText("Doomed")).toHaveCount(0);
+      await archived.getByRole("button", { name: /archived projects/ }).click();
+      await expect(archived.getByText("Doomed")).toBeVisible();
+      await archived.getByRole("button", { name: "unarchive Doomed" }).click();
+      await expect(page.getByRole("region", { name: "archived projects" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: new RegExp(key) })).toBeVisible();
+      await page.goto(`/projects/${key}`);
+    });
+
+    await test.step("the API deletes only with the confirmation typed back", async () => {
       const token = await csrf(page);
       const del = (confirm: string) =>
         page.request.fetch(`/api/v1/projects/${key}`, {

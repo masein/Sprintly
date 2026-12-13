@@ -83,6 +83,32 @@ export const unarchiveProject = (key: string) =>
     method: "POST",
   });
 
+/** Soft-delete. `confirm` is what the person typed: the name, or DELETE. */
+export const deleteProject = (key: string, confirm: string) =>
+  api<void>(`/projects/${encodeURIComponent(key)}`, {
+    method: "DELETE",
+    body: { confirm },
+  });
+
+/**
+ * Whether what was typed confirms deleting the project: its exact name, or
+ * the word DELETE. Exact on purpose — the API applies the same rule.
+ */
+export function confirmsProjectDelete(typed: string, name: string): boolean {
+  const t = typed.trim();
+  return t.length > 0 && (t === "DELETE" || t === name.trim());
+}
+
+/** The projects wall shows live projects; archived ones go in their own section. */
+export function splitArchived<T extends { archived_at: string | null }>(
+  projects: T[],
+): { active: T[]; archived: T[] } {
+  return {
+    active: projects.filter((p) => !p.archived_at),
+    archived: projects.filter((p) => !!p.archived_at),
+  };
+}
+
 // ── project documents ───────────────────────────────────────────────────────
 
 export type ProjectDocument = {

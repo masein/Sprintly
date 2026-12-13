@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
-import { Archive, ArchiveRestore, ArrowDownUp, FileStack, GitBranch, ListChecks, Pencil, Share2, Tags, Users, Webhook } from "lucide-react";
+import { Archive, ArrowDownUp, FileStack, GitBranch, ListChecks, Pencil, Share2, Tags, Users, Webhook } from "lucide-react";
+import { ProjectMenu } from "@/components/ProjectMenu";
 import { AppShell } from "@/components/AppShell";
 import { Board } from "@/components/Board";
 import { FieldsManager } from "@/components/FieldsManager";
@@ -17,11 +18,9 @@ import { WebhooksManager } from "@/components/WebhooksManager";
 import { ProjectAppearance } from "@/components/ProjectAppearance";
 import { canEditTasks } from "@/lib/roles";
 import {
-  archiveProject,
   editProject,
   getProject,
   listBoards,
-  unarchiveProject,
   type Board as BoardModel,
   type Project,
 } from "@/lib/projects";
@@ -175,6 +174,17 @@ export default function ProjectPage() {
                     <Archive size={11} /> archived
                   </span>
                 )}
+                {/* Archive and delete live behind "…", beside the name: one
+                    place for what puts a project away, and no red button on
+                    the board header. */}
+                {canManage && (
+                  <ProjectMenu
+                    project={project}
+                    onChanged={reload}
+                    onDeleted={() => router.push("/projects")}
+                    className="shrink-0 text-base font-normal"
+                  />
+                )}
               </h1>
             )}
           </div>
@@ -297,28 +307,6 @@ export default function ProjectPage() {
               className="mono flex items-center gap-2 rounded border border-white/10 px-3 py-2.5 text-xs text-chrome-dim hover:border-white/20 hover:text-chrome"
             >
               <Share2 size={14} /> public status
-            </button>
-          )}
-
-          {canManage && (
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  if (project.archived_at) await unarchiveProject(project.key);
-                  else await archiveProject(project.key);
-                  await reload();
-                } catch (e) {
-                  setError((e as unknown as ApiError).message);
-                }
-              }}
-              className="mono flex items-center gap-2 rounded border border-white/10 px-3 py-2.5 text-xs text-chrome-dim hover:border-white/20 hover:text-chrome"
-            >
-              {project.archived_at ? (
-                <><ArchiveRestore size={14} /> unarchive</>
-              ) : (
-                <><Archive size={14} /> archive</>
-              )}
             </button>
           )}
         </div>
