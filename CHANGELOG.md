@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **`lettre` 0.11.26 — RUSTSEC-2026-0665, -0666, -0668, -0669** — four advisories published on 2026-12-09 against the mail library (SMTP command injection through line breaks in command arguments, header injection through CR/LF in custom header names, a path traversal in `FileTransport::read`, and a quadratic line-ending conversion). The lockfile moves `lettre` 0.11.25 → 0.11.26 and `email-encoding` 0.4.3 → 0.4.4; no code changes.
+
 ## [1.1.0] — 2026-12-09
 
 ### Added
