@@ -315,6 +315,17 @@ async fn edit(
             "can't change the dates of a completed sprint".into(),
         ));
     }
+    // The summary as it stands, so an edit notifies only the people it adds.
+    let old_summary: Option<String> = match req.summary_md {
+        Some(_) => {
+            sqlx::query_scalar("SELECT summary_md FROM sprints WHERE id = $1")
+                .bind(id)
+                .fetch_one(&state.db)
+                .await?
+        }
+        None => None,
+    };
+    let new_summary = req.summary_md.clone();
     sqlx::query(
         r#"
         UPDATE sprints SET
@@ -334,6 +345,19 @@ async fn edit(
     .bind(req.summary_md)
     .execute(&state.db)
     .await?;
+    if let Some(summary) = new_summary {
+        use crate::domain::notifications as notif;
+        notif::notify_retro_mentions(
+            &state.db,
+            &state.redis,
+            id,
+            user.id,
+            false,
+            &notif::new_mentions(old_summary.as_deref().unwrap_or(""), &summary),
+            &summary,
+        )
+        .await;
+    }
     let dto = fetch_sprint(&state.db, id).await?;
     Ok(Json(dto))
 }

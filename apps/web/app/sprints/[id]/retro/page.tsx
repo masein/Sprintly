@@ -14,6 +14,8 @@ import { AppShell } from "@/components/AppShell";
 import { Breadcrumbs, projectCrumbs } from "@/components/Breadcrumbs";
 import { LoadError } from "@/components/LoadError";
 import { Markdown } from "@/components/Markdown";
+import { MentionText } from "@/components/MentionText";
+import { MentionTextarea } from "@/components/MentionTextarea";
 import {
   closeRetro,
   createNote,
@@ -135,13 +137,14 @@ export default function RetroPage() {
         <p className="mt-1 text-sm text-chrome-dim">
           {isClosed
             ? "Locked. The markdown summary below is what gets shared."
-            : "Drop a note. Vote on others. Anonymity is fine — pick the box."}
+            : "Drop a note. Vote on others. Type @ to mention a teammate — they get notified. Anonymity is fine — pick the box."}
         </p>
       </header>
 
       {isClosed && sprint.summary_md && (
         <SummarySection
           sprintId={sprintId}
+          projectKey={sprint.project_key}
           summary={sprint.summary_md}
           canEdit={canEditSummary}
         />
@@ -157,6 +160,7 @@ export default function RetroPage() {
             notes={retro.notes[c.kind] ?? []}
             retroId={retro.id}
             sprintId={sprintId}
+            projectKey={sprint.project_key}
             readonly={isClosed}
             currentUserId={meQ.data?.id}
             isAdmin={meQ.data?.role === "admin"}
@@ -189,10 +193,12 @@ export default function RetroPage() {
 
 function SummarySection({
   sprintId,
+  projectKey,
   summary,
   canEdit,
 }: {
   sprintId: string;
+  projectKey: string;
   summary: string;
   canEdit: boolean;
 }) {
@@ -244,10 +250,11 @@ function SummarySection({
           }}
           className="space-y-2"
         >
-          <textarea
+          <MentionTextarea
             autoFocus
+            projectKey={projectKey}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={setDraft}
             rows={14}
             aria-label="edit summary"
             className="mono block w-full rounded border border-white/10 bg-ink px-3 py-2 text-xs text-chrome focus:border-accent focus:outline-none"
@@ -286,6 +293,7 @@ function Column({
   notes,
   retroId,
   sprintId,
+  projectKey,
   readonly,
   currentUserId,
   isAdmin,
@@ -296,6 +304,7 @@ function Column({
   notes: RetroNote[];
   retroId: string;
   sprintId: string;
+  projectKey: string;
   readonly: boolean;
   currentUserId: string | undefined;
   isAdmin: boolean | undefined;
@@ -327,6 +336,7 @@ function Column({
               key={n.id}
               note={n}
               sprintId={sprintId}
+              projectKey={projectKey}
               canEdit={!readonly && (isAdmin === true || mine)}
               canDelete={!readonly && (isAdmin === true || mine)}
               allowPromote={kind === "action_item" && !readonly}
@@ -343,10 +353,12 @@ function Column({
           }}
           className="mt-2 space-y-1"
         >
-          <textarea
+          <MentionTextarea
+            projectKey={projectKey}
             value={body}
-            onChange={(e) => setBody(e.target.value)}
+            onChange={setBody}
             rows={2}
+            aria-label={`add to ${label}`}
             placeholder={`add to ${label}…`}
             className="block w-full rounded border border-white/10 bg-ink px-2 py-1 text-xs text-chrome focus:border-accent focus:outline-none"
           />
@@ -376,12 +388,14 @@ function Column({
 function NoteCard({
   note,
   sprintId,
+  projectKey,
   canEdit,
   canDelete,
   allowPromote,
 }: {
   note: RetroNote;
   sprintId: string;
+  projectKey: string;
   canEdit: boolean;
   canDelete: boolean;
   allowPromote: boolean;
@@ -422,10 +436,11 @@ function NoteCard({
           }}
           className="space-y-1"
         >
-          <textarea
+          <MentionTextarea
             autoFocus
+            projectKey={projectKey}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={setDraft}
             rows={2}
             aria-label="edit note"
             className="block w-full rounded border border-white/10 bg-ink-subtle px-2 py-1 text-xs text-chrome focus:border-accent focus:outline-none"
@@ -451,7 +466,9 @@ function NoteCard({
           </div>
         </form>
       ) : (
-        <div className="whitespace-pre-wrap text-chrome">{note.body}</div>
+        <div className="whitespace-pre-wrap text-chrome">
+          <MentionText>{note.body}</MentionText>
+        </div>
       )}
       <div className="mt-1.5 flex items-center gap-2 text-[10px]">
         <span className="mono text-chrome-dim">

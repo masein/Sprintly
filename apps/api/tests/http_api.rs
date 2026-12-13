@@ -823,8 +823,156 @@ async fn retro_note_editing_locks_with_the_retro(pool: PgPool) {
     assert_eq!(status, StatusCode::CONFLICT);
 }
 
-// ─── Retro summary editing (QA-5) ────────────────────────────────────────────
+// ── Mentions in retrospectives (QA report 7) ────────────────────────────────
 
+/// (kind, title, link, has an actor) of every notification a user holds, oldest first.
+async fn inbox(pool: &PgPool, user: &Value) -> Vec<(String, String, Option<String>, bool)> {
+    sqlx::query_as(
+        r#"SELECT kind, title, link, actor_id IS NOT NULL
+           FROM notifications WHERE user_id = $1::uuid ORDER BY created_at, id"#,
+    )
+    .bind(user["id"].as_str().unwrap())
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+async fn add_member(app: &Router, lead: &str, project: &str, user: &Value) {
+    let (status, body) = send(
+        app,
+        "POST",
+        &format!("/api/v1/projects/{project}/members"),
+        Some(lead),
+        Some(json!({ "user_id": user["id"], "role": "contributor" })),
+    )
+    .await;
+    assert!(status.is_success(), "{body:?}");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn retro_notes_notify_the_people_they_mention(pool: PgPool) {
+    let app = app(pool.clone());
+    // The first account is the bootstrap admin; keep it out of the way.
+    let _ = register(&app, "rmadmin").await;
+    let (lead_token, lead) = register(&app, "rmlead").await;
+    let (_, mate) = register(&app, "rmmate").await;
+    let (_, other) = register(&app, "rmother").await;
+    let (_, outsider) = register(&app, "rmoutsider").await;
+    let (sprint_id, retro_id) = open_retro(&app, &lead_token, "RMN").await;
+    add_member(&app, &lead_token, "RMN", &mate).await;
+    add_member(&app, &lead_token, "RMN", &other).await;
+
+    let note = |body: &'static str, anonymous: bool| {
+        let app = app.clone();
+        let token = lead_token.clone();
+        let retro_id = retro_id.clone();
+        async move {
+            let (status, b) = send(
+                &app,
+                "POST",
+                &format!("/api/v1/retros/{retro_id}/notes"),
+                Some(&token),
+                Some(json!({ "column_kind": "went_well", "body": body, "anonymous": anonymous })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{b:?}");
+        }
+    };
+
+    // A member is told, with a link to the retro. The author mentioning
+    // themself is not, and neither is someone who cannot open the project.
+    note(
+        "thanks @rmmate, @rmlead and @rmoutsider for the release",
+        false,
+    )
+    .await;
+    let got = inbox(&pool, &mate).await;
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0].0, "mention");
+    assert!(got[0].1.contains("Retro Sprint"), "{got:?}");
+    assert_eq!(
+        got[0].2.as_deref(),
+        Some(format!("/sprints/{sprint_id}/retro").as_str())
+    );
+    assert!(got[0].3, "a signed note says who mentioned you");
+    assert!(inbox(&pool, &lead).await.is_empty());
+    assert!(inbox(&pool, &outsider).await.is_empty());
+
+    // An anonymous note notifies without saying who wrote it.
+    note("@rmother kept the build green", true).await;
+    let got = inbox(&pool, &other).await;
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(!got[0].3, "an anonymous note named its author: {got:?}");
+
+    // Editing a note tells only the people the edit adds.
+    let (_, retro) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/sprints/{sprint_id}/retro"),
+        Some(&lead_token),
+        None,
+    )
+    .await;
+    let signed = retro["notes"]["went_well"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["anonymous"] == false)
+        .unwrap_or_else(|| panic!("no signed note in {retro:?}"));
+    let note_id = signed["id"].as_str().unwrap();
+    let (status, b) = send(
+        &app,
+        "PATCH",
+        &format!("/api/v1/retro-notes/{note_id}"),
+        Some(&lead_token),
+        Some(json!({ "body": "thanks @rmmate and @rmother for the release" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{b:?}");
+    assert_eq!(inbox(&pool, &mate).await.len(), 1, "told twice");
+    assert_eq!(inbox(&pool, &other).await.len(), 2);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_retro_summary_edit_notifies_newly_mentioned_people(pool: PgPool) {
+    let app = app(pool.clone());
+    let _ = register(&app, "rsadmin").await;
+    let (lead_token, _) = register(&app, "rslead").await;
+    let (_, mate) = register(&app, "rsmate").await;
+    let (sprint_id, retro_id) = open_retro(&app, &lead_token, "RSM").await;
+    add_member(&app, &lead_token, "RSM", &mate).await;
+    let (status, b) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/retros/{retro_id}/close"),
+        Some(&lead_token),
+        None,
+    )
+    .await;
+    assert!(status.is_success(), "{b:?}");
+    assert!(inbox(&pool, &mate).await.is_empty());
+
+    for _ in 0..2 {
+        let (status, b) = send(
+            &app,
+            "PATCH",
+            &format!("/api/v1/sprints/{sprint_id}"),
+            Some(&lead_token),
+            Some(json!({ "summary_md": "## Summary\n\n@rsmate owns the follow-up." })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{b:?}");
+    }
+    // Saved twice, told once.
+    let got = inbox(&pool, &mate).await;
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(
+        got[0].2.as_deref(),
+        Some(format!("/sprints/{sprint_id}/retro").as_str())
+    );
+}
+
+// ─── Retro summary editing (QA-5) ────────────────────────────────────────────
 #[sqlx::test(migrations = "./migrations")]
 async fn retro_summary_is_editable_after_close(pool: PgPool) {
     let app = app(pool);

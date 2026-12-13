@@ -91,6 +91,34 @@ pub async fn notify(
     if recipient == actor {
         return Ok(());
     }
+    deliver(
+        db,
+        redis,
+        recipient,
+        Some(actor),
+        kind,
+        title,
+        body,
+        link,
+        task_id,
+    )
+    .await
+}
+
+/// Write one notification and push its live event. `actor` is `None` when the
+/// recipient must not learn who caused it — an anonymous retro note.
+#[allow(clippy::too_many_arguments)]
+async fn deliver(
+    db: &PgPool,
+    redis: &Pool,
+    recipient: Uuid,
+    actor: Option<Uuid>,
+    kind: &str,
+    title: &str,
+    body: Option<&str>,
+    link: Option<&str>,
+    task_id: Option<Uuid>,
+) -> AppResult<()> {
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
@@ -136,6 +164,77 @@ pub async fn notify(
     )
     .await;
     Ok(())
+}
+
+/// Tell the people a retrospective's text names that they were mentioned
+/// (QA report 7). `handles` come from [`parse_mentions`] or [`new_mentions`].
+///
+/// Only people who can open the retro hear about it — the project's members
+/// and global admins; a notification that links to a page its reader cannot
+/// see is noise. The author is never notified about their own text. With
+/// `anonymous`, the notification carries no actor: an anonymous note must not
+/// name its writer through the inbox either.
+///
+/// Best-effort, like every other fan-out: the note or summary is already
+/// saved, and a notification that fails must not undo it.
+pub async fn notify_retro_mentions(
+    db: &PgPool,
+    redis: &Pool,
+    sprint_id: Uuid,
+    author: Uuid,
+    anonymous: bool,
+    handles: &[String],
+    text: &str,
+) {
+    if handles.is_empty() {
+        return;
+    }
+    let found: Result<Option<(Uuid, String)>, sqlx::Error> =
+        sqlx::query_as("SELECT project_id, name FROM sprints WHERE id = $1")
+            .bind(sprint_id)
+            .fetch_optional(db)
+            .await;
+    let Ok(Some((project_id, sprint_name))) = found else {
+        return;
+    };
+    let recipients: Vec<Uuid> = sqlx::query_scalar(
+        r#"SELECT u.id FROM users u
+           WHERE lower(u.handle) = ANY($1) AND u.deleted_at IS NULL
+             AND u.status = 'active' AND u.kind = 'human'
+             AND (u.role = 'admin' OR EXISTS (
+                    SELECT 1 FROM project_members pm
+                    WHERE pm.project_id = $2 AND pm.user_id = u.id))"#,
+    )
+    .bind(handles)
+    .bind(project_id)
+    .fetch_all(db)
+    .await
+    .unwrap_or_default();
+
+    let title = format!("You were mentioned in the {sprint_name} retrospective");
+    let link = format!("/sprints/{sprint_id}/retro");
+    let snippet: String = text.chars().take(140).collect();
+    for recipient in recipients {
+        if recipient == author {
+            continue;
+        }
+        let actor = if anonymous { None } else { Some(author) };
+        if let Err(e) = deliver(
+            db,
+            redis,
+            recipient,
+            actor,
+            "mention",
+            &title,
+            Some(&snippet),
+            Some(&link),
+            None,
+        )
+        .await
+        {
+            tracing::warn!(error = %e, %recipient, "could not notify a retro mention");
+        }
+    }
 }
 
 #[cfg(test)]
