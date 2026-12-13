@@ -3250,6 +3250,45 @@ async fn the_team_manages_who_watches_a_task(pool: PgPool) {
     assert_eq!(watchers().await, vec!["wlead"]);
 }
 
+/// QA report 7: the delete dialog asks for the project's exact name, or the
+/// word DELETE. Each is enough on its own, and the old form, the key, still is.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_project_delete_is_confirmed_by_its_name_or_the_word_delete(pool: PgPool) {
+    let app = app(pool);
+    let (lead, _) = register(&app, "confirmlead").await;
+    for (key, confirm) in [("CNA", "CNA Project"), ("CNB", "DELETE"), ("CNC", "CNC")] {
+        make_project(&app, &lead, key).await;
+        // Another project's name confirms nothing.
+        let (s, _) = send(
+            &app,
+            "DELETE",
+            &format!("/api/v1/projects/{key}"),
+            Some(&lead),
+            Some(json!({ "confirm": "Some Other Project" })),
+        )
+        .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{key}");
+        let (s, b) = send(
+            &app,
+            "DELETE",
+            &format!("/api/v1/projects/{key}"),
+            Some(&lead),
+            Some(json!({ "confirm": confirm })),
+        )
+        .await;
+        assert_eq!(s, StatusCode::NO_CONTENT, "{key} with {confirm:?}: {b:?}");
+        let (s, _) = send(
+            &app,
+            "GET",
+            &format!("/api/v1/projects/{key}"),
+            Some(&lead),
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::NOT_FOUND, "{key}");
+    }
+}
+
 /// QA report 6: a safe way to delete a project. Lead only, the key must be
 /// typed out, everything in it disappears at once — and an admin can bring
 /// it back exactly as it was (without resurrecting tasks deleted earlier).
@@ -3298,17 +3337,18 @@ async fn deleting_a_project_is_confirmed_hidden_and_restorable(pool: PgPool) {
 
     // A contributor can't, whatever they type.
     assert_eq!(del(mate.clone(), "DEL").await.0, StatusCode::FORBIDDEN);
-    // The lead has to type the key exactly.
+    // The lead has to type the confirmation exactly; the refusal says what.
     let (s, b) = del(lead.clone(), "del").await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-    assert!(
-        b["error"]["message"]
-            .as_str()
-            .unwrap_or_default()
-            .contains("DEL"),
-        "{b:?}"
-    );
-    assert_eq!(del(lead.clone(), "").await.0, StatusCode::BAD_REQUEST);
+    let message = b["error"]["message"].as_str().unwrap_or_default();
+    assert!(message.contains("DELETE"), "{b:?}");
+    for wrong in ["", "delete", "Delete", "yes"] {
+        assert_eq!(
+            del(lead.clone(), wrong).await.0,
+            StatusCode::BAD_REQUEST,
+            "{wrong:?} confirmed a delete"
+        );
+    }
     // And then it's gone — the project, its tasks, from every angle.
     assert_eq!(del(lead.clone(), "DEL").await.0, StatusCode::NO_CONTENT);
     let (s, _) = send(&app, "GET", "/api/v1/projects/DEL", Some(&lead), None).await;

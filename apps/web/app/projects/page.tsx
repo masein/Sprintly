@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Plus, Archive } from "lucide-react";
+import { Plus, Archive, ArchiveRestore, ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { CreateProjectModal, projectIcon } from "@/components/CreateProjectModal";
@@ -22,7 +22,8 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
-import { listProjects, type Project } from "@/lib/projects";
+import { listProjects, splitArchived, unarchiveProject, type Project } from "@/lib/projects";
+import { ProjectMenu } from "@/components/ProjectMenu";
 import { me, patchMe } from "@/lib/auth-bundle";
 import type { ApiError } from "@/lib/api";
 import { Sprint } from "@/components/Sprint";
@@ -47,6 +48,9 @@ function ProjectsInner() {
   // project cards order for each person"). Unknown/new keys keep the server's
   // order at the end, so a project someone adds you to still shows up.
   const [order, setOrder] = useState<string[]>([]);
+  // Archived projects are put away: their own section under the wall, closed
+  // until asked for (QA report 7).
+  const [showArchived, setShowArchived] = useState(false);
 
   function applyOrder(list: Project[], keys: string[]): Project[] {
     if (keys.length === 0) return list;
@@ -84,10 +88,13 @@ function ProjectsInner() {
   async function onDragEnd(e: DragEndEvent) {
     const { active, over } = e;
     if (!over || active.id === over.id || !projects) return;
-    const from = projects.findIndex((p) => p.key === active.id);
-    const to = projects.findIndex((p) => p.key === over.id);
+    // Only live projects are on the wall; archived ones keep their place at
+    // the end of the saved order, so unarchiving one doesn't reshuffle it.
+    const { active: wall, archived: away } = splitArchived(projects);
+    const from = wall.findIndex((p) => p.key === active.id);
+    const to = wall.findIndex((p) => p.key === over.id);
     if (from < 0 || to < 0) return;
-    const next = arrayMove(projects, from, to);
+    const next = [...arrayMove(wall, from, to), ...away];
     setProjects(next);
     const keys = next.map((p) => p.key);
     setOrder(keys);
@@ -123,13 +130,15 @@ function ProjectsInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const { active, archived } = splitArchived(projects ?? []);
+
   return (
     <AppShell>
       <div className="mb-8 flex items-center justify-between">
         <div>
           <Breadcrumbs items={[{ label: "sprintly", href: "/" }, { label: "projects" }]} />
           <h1 className="text-3xl font-semibold">Your projects.</h1>
-          {projects && projects.length > 1 && (
+          {active.length > 1 && (
             <p className="mono mt-1 text-xs text-chrome-dim" data-project-order-hint>
               drag a card by its <GripVertical size={11} className="inline align-[-1px]" /> grip
               to arrange them — the order is yours alone
@@ -170,15 +179,52 @@ function ProjectsInner() {
       ) : projects.length === 0 ? (
         <EmptyState onCreate={() => setCreating(true)} />
       ) : (
-        <DndContext sensors={sensors} onDragEnd={onDragEnd}>
-          <SortableContext items={projects.map((p) => p.key)} strategy={rectSortingStrategy}>
-            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 wide:grid-cols-4">
-              {projects.map((p) => (
-                <ProjectCard key={p.key} project={p} />
-              ))}
-            </ul>
-          </SortableContext>
-        </DndContext>
+        <>
+          {active.length === 0 ? (
+            <p className="mono text-sm text-chrome-dim">
+              Every project here is archived — they are just below.
+            </p>
+          ) : (
+            <DndContext sensors={sensors} onDragEnd={onDragEnd}>
+              <SortableContext items={active.map((p) => p.key)} strategy={rectSortingStrategy}>
+                <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 wide:grid-cols-4">
+                  {active.map((p) => (
+                    <ProjectCard key={p.key} project={p} onChanged={reload} />
+                  ))}
+                </ul>
+              </SortableContext>
+            </DndContext>
+          )}
+
+          {archived.length > 0 && (
+            <section className="mt-10" aria-label="archived projects">
+              <button
+                type="button"
+                onClick={() => setShowArchived((v) => !v)}
+                aria-expanded={showArchived}
+                className="mono flex items-center gap-2 text-xs uppercase tracking-widest text-chrome-dim hover:text-chrome"
+              >
+                <ChevronRight
+                  size={12}
+                  className={`transition-transform ${showArchived ? "rotate-90" : ""}`}
+                />
+                <Archive size={12} /> archived projects · {archived.length}
+              </button>
+              {showArchived && (
+                <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 wide:grid-cols-4">
+                  {archived.map((p) => (
+                    <ArchivedCard
+                      key={p.key}
+                      project={p}
+                      onChanged={reload}
+                      onError={setError}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+        </>
       )}
 
       <CreateProjectModal
@@ -193,7 +239,14 @@ function ProjectsInner() {
   );
 }
 
-function ProjectCard({ project }: { project: Project }) {
+function ProjectCard({
+  project,
+  onChanged,
+}: {
+  project: Project;
+  onChanged: () => void | Promise<void>;
+}) {
+  const canManage = project.your_role === "lead";
   const Icon = projectIcon(project.icon);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: project.key });
@@ -223,6 +276,13 @@ function ProjectCard({ project }: { project: Project }) {
         >
           <GripVertical size={14} />
         </button>
+        {/* Outside the link, like the grip: opening the menu is not opening
+            the project. */}
+        {canManage && (
+          <div className="absolute right-2 top-2 z-10">
+            <ProjectMenu project={project} onChanged={onChanged} onDeleted={onChanged} />
+          </div>
+        )}
       <Link
         href={`/projects/${project.key}`}
         className="group block rounded-lg border border-white/10 bg-ink-subtle p-4 transition hover:border-white/20"
@@ -237,13 +297,8 @@ function ProjectCard({ project }: { project: Project }) {
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="mono text-xs text-chrome-dim">{project.key}</span>
-              {project.archived_at && (
-                <span className="mono inline-flex items-center gap-1 rounded border border-white/10 px-1.5 py-0.5 text-[10px] uppercase text-chrome-dim">
-                  <Archive size={10} /> archived
-                </span>
-              )}
               {project.your_role && (
-                <span className="mono ml-auto rounded border border-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-widest text-chrome-dim">
+                <span className={`mono ml-auto rounded ${canManage ? "mr-8" : ""} border border-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-widest text-chrome-dim`}>
                   {project.your_role}
                 </span>
               )}
@@ -255,6 +310,69 @@ function ProjectCard({ project }: { project: Project }) {
           </div>
         </div>
       </Link>
+      </div>
+    </li>
+  );
+}
+
+// An archived project: still openable (read-only), with the way back on the
+// card for its leads. Not sortable — the wall above is what gets arranged.
+function ArchivedCard({
+  project,
+  onChanged,
+  onError,
+}: {
+  project: Project;
+  onChanged: () => void | Promise<void>;
+  onError: (message: string) => void;
+}) {
+  const Icon = projectIcon(project.icon);
+  const canManage = project.your_role === "lead";
+  return (
+    <li className="relative">
+      {canManage && (
+        <div className="absolute right-2 top-2 z-10">
+          <ProjectMenu project={project} onChanged={onChanged} onDeleted={onChanged} />
+        </div>
+      )}
+      <div className="rounded-lg border border-white/10 bg-ink-subtle p-4 opacity-80">
+        <Link href={`/projects/${project.key}`} className="flex items-start gap-3">
+          <div
+            className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded"
+            style={{ background: `${project.color}20`, color: project.color }}
+          >
+            <Icon size={20} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className={`flex items-center gap-2 ${canManage ? "mr-8" : ""}`}>
+              <span className="mono text-xs text-chrome-dim">{project.key}</span>
+              <span className="mono inline-flex items-center gap-1 rounded border border-white/10 px-1.5 py-0.5 text-[10px] uppercase text-chrome-dim">
+                <Archive size={10} /> archived
+              </span>
+            </div>
+            <div className="truncate font-medium text-chrome">{project.name}</div>
+            <div className="mono mt-1 text-xs text-chrome-dim">
+              {project.member_count} {project.member_count === 1 ? "member" : "members"}
+            </div>
+          </div>
+        </Link>
+        {canManage && (
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await unarchiveProject(project.key);
+                await onChanged();
+              } catch (e) {
+                onError((e as unknown as ApiError).message);
+              }
+            }}
+            aria-label={`unarchive ${project.name}`}
+            className="mono mt-3 flex items-center gap-2 rounded border border-white/10 px-2 py-1.5 text-xs text-chrome-dim hover:border-white/20 hover:text-chrome"
+          >
+            <ArchiveRestore size={14} /> unarchive
+          </button>
+        )}
       </div>
     </li>
   );

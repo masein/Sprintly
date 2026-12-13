@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Archive and delete a project from its menu** — a project's leads get a `…` menu beside its name on the project page and on its card on the projects page: **Archive project** (or **Unarchive project**) and **Delete project**. Archiving asks nothing and offers `undo`. Archived projects leave the wall for an **archived projects** section under it, closed until opened, where each can be opened read-only or unarchived. Deleting opens a dialog that stays disabled until the project's exact name, or the word `DELETE`, is typed; the delete is the soft one from QA report 6, so an admin can still restore it. `DELETE /projects/:key { confirm }` now accepts the name or `DELETE` (the key still works). This puts back, behind a menu and a typed confirmation, the delete control that was left off the project header after QA report 6; the header's `archive` button moved into the same menu (QA report 7).
+
 ### Fixed
 
 - **Adding a task to a sprint offers that project's tasks only** — the sprint page's `add tasks` field searched every project you could see. Picking a hit from another project answered "Not found. This page is in a different branch.", and when its title matched what you had typed, the `create` row was hidden too, so the task could neither be added nor created. The field now offers only tasks of the sprint's own project that are not in the sprint yet (agent tasks, which cannot be in a sprint, are left out); anything else you type is created as a new task there. `GET /search` takes `for_sprint=<sprint id>` for this; without it the search is unchanged (QA report 7).
