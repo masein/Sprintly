@@ -31,6 +31,7 @@ import {
 import { showToast } from "@/lib/toast";
 import { createTask, getTask } from "@/lib/tasks";
 import { search } from "@/lib/search";
+import { InlineAssignee, InlinePriority, InlineStatus } from "./InlineTaskFields";
 
 const KIND_LABEL: Record<LinkKind, string> = {
   blocks: "blocks",
@@ -128,7 +129,14 @@ export function SubtasksPanel({
         <SortableContext items={list.map((s) => s.key)} strategy={verticalListSortingStrategy}>
           <ul className="space-y-1" data-subtask-list>
             {list.map((s) => (
-              <SubtaskRow key={s.key} sub={s} sortable={sortable} />
+              <SubtaskRow
+                key={s.key}
+                sub={s}
+                sortable={sortable}
+                projectKey={projectKey}
+                canEdit={canManage}
+                onChanged={() => qc.invalidateQueries({ queryKey: ["subtasks", parentTaskKey] })}
+              />
             ))}
             {subs.data?.length === 0 && !adding && (
               <li className="mono text-[11px] text-chrome-dim">no subtasks</li>
@@ -180,7 +188,19 @@ export function SubtasksPanel({
   );
 }
 
-function SubtaskRow({ sub: s, sortable }: { sub: Subtask; sortable: boolean }) {
+function SubtaskRow({
+  sub: s,
+  sortable,
+  projectKey,
+  canEdit,
+  onChanged,
+}: {
+  sub: Subtask;
+  sortable: boolean;
+  projectKey: string;
+  canEdit: boolean;
+  onChanged: () => void;
+}) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: s.key,
     disabled: !sortable,
@@ -190,7 +210,7 @@ function SubtaskRow({ sub: s, sortable }: { sub: Subtask; sortable: boolean }) {
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       data-subtask-row={s.key}
-      className={`mono flex items-center gap-2 rounded border border-white/10 bg-ink-subtle px-2 py-1.5 text-xs ${
+      className={`mono flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded border border-white/10 bg-ink-subtle px-2 py-1.5 text-xs sm:flex-nowrap ${
         isDragging ? "relative z-10 opacity-70" : ""
       }`}
     >
@@ -209,15 +229,29 @@ function SubtaskRow({ sub: s, sortable }: { sub: Subtask; sortable: boolean }) {
       <span className="w-3 text-center text-chrome-dim" title={s.status}>
         {statusGlyph(s.status)}
       </span>
-      <span className="w-[5.5rem] shrink-0 truncate text-[10px] uppercase tracking-widest text-chrome-dim">
-        {s.status.replace("_", " ")}
-      </span>
       <Link href={`/tasks/${s.key}`} className="shrink-0 text-accent hover:underline">
         {s.key}
       </Link>
-      <span className="truncate text-chrome" title={s.title}>
+      <span className="min-w-[8rem] flex-1 truncate text-chrome sm:min-w-0" title={s.title}>
         {s.title}
       </span>
+      {/* Priority · assignee · status, editable here (QA report 7): working
+          through a task's subtasks shouldn't mean opening each one. */}
+      <InlinePriority taskKey={s.key} value={s.priority} canEdit={canEdit} onChanged={onChanged} />
+      <InlineAssignee
+        taskKey={s.key}
+        projectKey={projectKey}
+        value={s.assignee_id}
+        canEdit={canEdit}
+        onChanged={onChanged}
+      />
+      <InlineStatus
+        taskKey={s.key}
+        projectKey={projectKey}
+        status={s.status}
+        canEdit={canEdit}
+        onChanged={onChanged}
+      />
     </li>
   );
 }

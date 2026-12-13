@@ -69,5 +69,28 @@ test.describe("backlog metadata", () => {
     await filter.selectOption("anyone");
     await expect(mine).toBeVisible();
     await expect(theirs).toBeVisible();
+
+    // QA report 7: priority, status and assignee change on the row itself,
+    // without opening the task — and the change is still there after a reload.
+    await theirs.getByLabel(`priority of ${key}-2`).selectOption("p0");
+    await expect(theirs.getByLabel(`priority of ${key}-2`)).toHaveValue("p0");
+
+    await theirs.getByRole("button", { name: `status of ${key}-2: todo` }).click();
+    await page.getByRole("option", { name: "In progress" }).click();
+    await expect(
+      theirs.getByRole("button", { name: `status of ${key}-2: in progress` }),
+    ).toBeVisible();
+
+    await theirs.getByLabel(`assignee of ${key}-2`).click();
+    await page.getByLabel("search assignee").fill(handle);
+    await page.getByRole("option", { name: new RegExp(handle) }).first().click();
+    await expect(theirs.getByLabel(`assignee of ${key}-2`)).toContainText(handle);
+
+    await page.reload();
+    await expect(theirs.getByLabel(`priority of ${key}-2`)).toHaveValue("p0");
+    await expect(
+      theirs.getByRole("button", { name: `status of ${key}-2: in progress` }),
+    ).toBeVisible();
+    await expect(theirs.getByLabel(`assignee of ${key}-2`)).toContainText(handle);
   });
 });

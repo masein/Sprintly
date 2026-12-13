@@ -24,6 +24,7 @@ import { GitLinksPanel } from "@/components/GitLinksPanel";
 import { TaskTimer } from "@/components/TaskTimer";
 import { Avatar } from "@/components/Avatar";
 import { AssigneePicker } from "@/components/AssigneePicker";
+import { columnLabel } from "@/lib/taskFields";
 import { CopyTaskLink } from "@/components/CopyTaskLink";
 import { deleteTask, editTask, getTask, moveTask, restoreTask, type Task } from "@/lib/tasks";
 import { showToast } from "@/lib/toast";
@@ -565,13 +566,7 @@ function StatusField({ task, canEdit }: { task: Task; canEdit: boolean }) {
       >
         {columns.map((c) => (
           <option key={c.id} value={c.id}>
-            {/* Show the category when the name doesn't already say it —
-                a "Verified" column that secretly counts as todo is exactly
-                the kind of thing that should be visible right here. */}
-            {c.name.toLowerCase().includes(c.category.replace("_", " ")) ||
-            c.name.toLowerCase() === c.category
-              ? c.name
-              : `${c.name} · ${c.category.replace("_", " ")}`}
+            {columnLabel(c)}
           </option>
         ))}
       </select>

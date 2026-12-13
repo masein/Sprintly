@@ -42,6 +42,7 @@ import {
 } from "@/lib/sprints";
 import { listBacklog } from "@/lib/templates";
 import { searchSprintCandidates } from "@/lib/search";
+import { InlineAssignee, InlinePriority, InlineStatus } from "@/components/InlineTaskFields";
 import { createTask } from "@/lib/tasks";
 import { getProject } from "@/lib/projects";
 import { me } from "@/lib/auth-bundle";
@@ -291,6 +292,7 @@ export default function SprintDetailPage() {
             <TaskList
               tasks={(tasksQ.data ?? []).filter((t) => matchesTask(taskQuery, t))}
               sprintId={id}
+              projectKey={sprint.project_key}
               canManage={sprint.state !== "completed" && canWork}
               draggable={sprintOpen && canWork}
             />
@@ -698,14 +700,18 @@ function BacklogRow({
 
 function SprintTaskRow({
   task,
+  projectKey,
   draggable,
   canManage,
   onUnassign,
+  onChanged,
 }: {
   task: SprintTask;
+  projectKey: string;
   draggable: boolean;
   canManage: boolean;
   onUnassign: () => void;
+  onChanged: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: `sprint:${task.key}`,
@@ -720,12 +726,9 @@ function SprintTaskRow({
         zIndex: isDragging ? 30 : undefined,
         position: isDragging ? "relative" : undefined,
       }}
-      className="flex items-center gap-3 rounded border border-white/10 bg-ink-subtle px-3 py-2"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded border border-white/10 bg-ink-subtle px-3 py-2 sm:flex-nowrap"
     >
       {draggable && <DragHandle attributes={attributes} listeners={listeners} />}
-      <span className="mono shrink-0 whitespace-nowrap text-[10px] uppercase tracking-widest text-chrome-dim">
-        {task.status}
-      </span>
       <Link
         href={`/tasks/${task.key}`}
         className="mono shrink-0 whitespace-nowrap text-xs text-accent hover:underline"
@@ -733,7 +736,10 @@ function SprintTaskRow({
         {task.key}
       </Link>
       <CopyTaskLink taskKey={task.key} size={11} className="-ml-2" />
-      <span className="min-w-0 flex-1 truncate text-sm text-chrome" title={task.title}>
+      <span
+        className="min-w-[8rem] flex-1 truncate text-sm text-chrome sm:min-w-0"
+        title={task.title}
+      >
         {task.title}
       </span>
       <SubtaskBadge count={task.subtask_count} />
@@ -748,6 +754,28 @@ function SprintTaskRow({
       <span className="mono shrink-0 whitespace-nowrap text-xs text-chrome-dim">
         {task.story_points != null ? `${task.story_points} pts` : "—"}
       </span>
+      {/* Priority · assignee · status, editable in place (QA report 7). A
+          completed sprint's frozen list shows them read-only. */}
+      <InlinePriority
+        taskKey={task.key}
+        value={task.priority}
+        canEdit={canManage}
+        onChanged={onChanged}
+      />
+      <InlineAssignee
+        taskKey={task.key}
+        projectKey={projectKey}
+        value={task.assignee_id}
+        canEdit={canManage}
+        onChanged={onChanged}
+      />
+      <InlineStatus
+        taskKey={task.key}
+        projectKey={projectKey}
+        status={task.status}
+        canEdit={canManage}
+        onChanged={onChanged}
+      />
       {canManage && (
         <button
           type="button"
@@ -765,11 +793,13 @@ function SprintTaskRow({
 function TaskList({
   tasks,
   sprintId,
+  projectKey,
   canManage,
   draggable,
 }: {
   tasks: SprintTask[];
   sprintId: string;
+  projectKey: string;
   canManage: boolean;
   draggable: boolean;
 }) {
@@ -783,6 +813,11 @@ function TaskList({
       qc.invalidateQueries({ queryKey: ["backlog"] });
     },
   });
+  // A status change moves the burndown and the counts too.
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["sprint-tasks", sprintId] });
+    qc.invalidateQueries({ queryKey: ["sprint-stats", sprintId] });
+  };
   if (tasks.length === 0) {
     return (
       <div className="mono rounded border border-dashed border-white/10 p-4 text-center text-xs text-chrome-dim">
@@ -796,9 +831,11 @@ function TaskList({
         <SprintTaskRow
           key={t.key}
           task={t}
+          projectKey={projectKey}
           draggable={draggable}
           canManage={canManage}
           onUnassign={() => unassign.mutate(t.key)}
+          onChanged={refresh}
         />
       ))}
     </ul>

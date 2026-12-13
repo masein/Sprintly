@@ -3179,6 +3179,33 @@ async fn subtasks_keep_the_order_they_were_dragged_into(pool: PgPool) {
         kids
     );
 
+    // Each row carries what the list shows and edits in place (QA report 7):
+    // a priority set on one subtask comes back on its row, the default on the rest.
+    let (s, b) = send(
+        &app,
+        "PATCH",
+        &format!("/api/v1/tasks/{}", kids[1]),
+        Some(&token),
+        Some(json!({ "priority": "p0" })),
+    )
+    .await;
+    assert!(s.is_success(), "{b:?}");
+    let (_, body) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/tasks/{parent}/subtasks"),
+        Some(&token),
+        None,
+    )
+    .await;
+    let priorities: Vec<&str> = body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["priority"].as_str().unwrap_or("missing"))
+        .collect();
+    assert_eq!(priorities, vec!["p2", "p0", "p2"], "{body:?}");
+
     let wanted = vec![kids[2].clone(), kids[0].clone(), kids[1].clone()];
     let (s, b) = send(
         &app,
