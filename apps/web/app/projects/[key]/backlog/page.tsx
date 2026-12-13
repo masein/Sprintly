@@ -25,13 +25,7 @@ import { createTask } from "@/lib/tasks";
 import { me } from "@/lib/auth-bundle";
 import { bulkTasks, listBacklog, type BacklogItem, type BulkOp } from "@/lib/templates";
 import type { ApiError } from "@/lib/api";
-
-const PRIO: Record<BacklogItem["priority"], { label: string; cls: string }> = {
-  p0: { label: "p0", cls: "border-red-500/30 text-red-300" },
-  p1: { label: "p1", cls: "border-amber-500/30 text-amber-300" },
-  p2: { label: "p2", cls: "border-white/10 text-chrome-dim" },
-  p3: { label: "p3", cls: "border-white/10 text-chrome-dim/70" },
-};
+import { InlineAssignee, InlinePriority, InlineStatus } from "@/components/InlineTaskFields";
 
 export default function BacklogPage() {
   const params = useParams<{ key: string }>();
@@ -101,6 +95,7 @@ export default function BacklogPage() {
   // contributors, like the API's EditTask. Bulk delete stays with leads.
   const canManage = canEditTasks(projectQ.data, meQ.data?.role);
   const canCreate = canManage;
+  const refreshBacklog = () => qc.invalidateQueries({ queryKey: ["backlog", key] });
   const canDelete = canManageProject(projectQ.data, meQ.data?.role);
   const allItems = backlogQ.data ?? [];
   // Search filters in place; bulk actions then apply to what you can see, which
@@ -240,18 +235,19 @@ export default function BacklogPage() {
             return (
               <li
                 key={t.id}
-                className="flex items-center gap-2 border-b border-white/5 px-3 py-2 last:border-0"
+                className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-white/5 px-3 py-2 last:border-0 sm:flex-nowrap"
               >
                 {canManage && (
                   <button type="button" onClick={() => toggle(t.key)} aria-label={`select ${t.key}`} className="text-chrome-dim hover:text-chrome">
                     {on ? <CheckSquare size={14} className="text-accent" /> : <Square size={14} />}
                   </button>
                 )}
-                <span
-                  className={`mono shrink-0 whitespace-nowrap rounded border px-1 py-0.5 text-[10px] uppercase ${PRIO[t.priority].cls}`}
-                >
-                  {PRIO[t.priority].label}
-                </span>
+                <InlinePriority
+                  taskKey={t.key}
+                  value={t.priority}
+                  canEdit={canManage}
+                  onChanged={refreshBacklog}
+                />
                 <Link
                   href={`/tasks/${t.key}`}
                   className="mono shrink-0 whitespace-nowrap text-xs text-accent hover:underline"
@@ -259,7 +255,7 @@ export default function BacklogPage() {
                   {t.key}
                 </Link>
                 <CopyTaskLink taskKey={t.key} size={11} className="-ml-1" />
-                <span className="min-w-0 flex-1 truncate text-sm text-chrome" title={t.title}>
+                <span className="min-w-[8rem] flex-1 truncate text-sm text-chrome sm:min-w-0" title={t.title}>
                   {t.title}
                 </span>
                 <SubtaskBadge count={t.subtask_count} />
@@ -278,31 +274,22 @@ export default function BacklogPage() {
                     )}
                   </span>
                 )}
-                {(() => {
-                  const m = memberById(t.assignee_id);
-                  if (!t.assignee_id) return null;
-                  return (
-                    <span
-                      className="mono ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] text-chrome-dim"
-                      title={m ? `@${m.handle}` : "assigned"}
-                    >
-                      {m && (
-                        <Avatar
-                          size={16}
-                          user={{
-                            userId: m.user_id,
-                            displayName: m.display_name,
-                            handle: m.handle,
-                            avatarUrl: m.avatar_url,
-                            avatarStyle: m.avatar_style,
-                            avatarSeed: m.avatar_seed,
-                          }}
-                        />
-                      )}
-                      <span className="hidden sm:inline">{m ? `@${m.handle}` : "assigned"}</span>
-                    </span>
-                  );
-                })()}
+                <span className="ml-auto flex shrink-0 items-center gap-2">
+                  <InlineAssignee
+                    taskKey={t.key}
+                    projectKey={key}
+                    value={t.assignee_id}
+                    canEdit={canManage}
+                    onChanged={refreshBacklog}
+                  />
+                  <InlineStatus
+                    taskKey={t.key}
+                    projectKey={key}
+                    status={t.status}
+                    canEdit={canManage}
+                    onChanged={refreshBacklog}
+                  />
+                </span>
               </li>
             );
           })}

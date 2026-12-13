@@ -6,6 +6,7 @@ export type Subtask = {
   key: string;
   title: string;
   status: "todo" | "in_progress" | "review" | "done";
+  priority: "p0" | "p1" | "p2" | "p3";
   assignee_id: string | null;
   estimate_minutes: number | null;
 };

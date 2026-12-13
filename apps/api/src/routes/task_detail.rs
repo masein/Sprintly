@@ -859,6 +859,8 @@ pub struct SubtaskDto {
     pub key: String,
     pub title: String,
     pub status: String,
+    /// Shown, and editable, on the parent's subtask list (QA report 7).
+    pub priority: String,
     pub assignee_id: Option<Uuid>,
     /// Surfaced so the parent's detail panel can roll estimates up — QA's
     /// "the parent never notices its children's estimates".
@@ -877,7 +879,7 @@ async fn list_subtasks(
     }
     let items: Vec<SubtaskDto> = sqlx::query_as(
         r#"
-        SELECT key, title, status, assignee_id, estimate_minutes
+        SELECT key, title, status, priority, assignee_id, estimate_minutes
         FROM   tasks
         WHERE  parent_task_id = $1 AND deleted_at IS NULL
         -- Hand-arranged first; never-arranged (new) ones after, oldest first.

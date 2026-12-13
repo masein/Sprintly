@@ -17,12 +17,15 @@ export function AssigneePicker({
   value,
   onChange,
   disabled,
+  label = "assignee",
 }: {
   members: Member[];
   /** Currently assigned user id, or null for unassigned. */
   value: string | null;
   onChange: (userId: string | null) => void;
   disabled?: boolean;
+  /** Accessible name; a list with one picker per row names the row's task. */
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -66,7 +69,7 @@ export function AssigneePicker({
     <div ref={box} className="relative">
       <button
         type="button"
-        aria-label="assignee"
+        aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
         disabled={disabled}
